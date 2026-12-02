@@ -34,7 +34,7 @@ public interface CompoundWordRepository extends JpaRepository<CompoundWordEntity
             "AND k.source IN :sources " +
             "GROUP BY k.translatedWord " +
             "ORDER BY COUNT(k) DESC " +
-            "LIMIT 25")
+            "LIMIT 50")
     List<KeywordWordCount> findKeywordTranslatedCountsByIdWord(@Param("idWord") String idWord, @Param("sources") List<String> sources);
 
     /** Apariciones por libro. */
