@@ -1,6 +1,7 @@
 package com.gdav.bible.bible_references.controller;
 
-import com.gdav.bible.bible_references.config.WordCacheCondition;
+import com.gdav.bible.bible_references.exception.ResourceNotFoundException;
+import com.gdav.bible.bible_references.model.StrongCode;
 import com.gdav.bible.bible_references.service.IStrongService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -11,14 +12,15 @@ import org.springframework.http.HttpHeaders;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
  * Cubre las cabeceras de caché de {@code /api/strongs}.
  *
  * <p>Hermana de {@code BibleControllerTest}: la lista de códigos populares vive en
- * {@link WordCacheCondition} y el CDN solo obedece, así que lo que decide qué se cachea es el
+ * {@link StrongCode#isPopular()} y el CDN solo obedece, así que lo que decide qué se cachea es el
  * {@code Cache-Control} que sale de aquí.
  *
  * <p>El servicio devuelve {@code null} a propósito. El controlador se limita a pasar el cuerpo
@@ -32,21 +34,19 @@ class StrongControllerTest {
     @Mock
     private IStrongService strongService;
 
-    /** Instancia real, no mock: la lista de códigos populares es justo lo que se prueba. */
-    private final WordCacheCondition wordCacheCondition = new WordCacheCondition();
 
     private StrongController controlador() {
-        return new StrongController(strongService, wordCacheCondition);
+        return new StrongController(strongService);
     }
 
     private String cacheControlDeStats(String strongCode) {
-        when(strongService.getStrongKeywordsGrouped(anyString())).thenReturn(null);
+        when(strongService.getStrongKeywordsGrouped(any())).thenReturn(null);
         return controlador().getStrongKeywordsGrouped(strongCode)
                 .getHeaders().getFirst(HttpHeaders.CACHE_CONTROL);
     }
 
     private String cacheControlDeDetalle(String strongCode, String translit, String traducida) {
-        when(strongService.getStrongDetail(anyString(), any(), any(), any())).thenReturn(null);
+        when(strongService.getStrongDetail(any(), any(), any(), any())).thenReturn(null);
         return controlador().getStrongDetail(strongCode, translit, traducida, null)
                 .getHeaders().getFirst(HttpHeaders.CACHE_CONTROL);
     }
@@ -54,7 +54,7 @@ class StrongControllerTest {
     @Test
     @DisplayName("un código de la lista de populares viaja con Cache-Control")
     void codigoPopularEsCacheable() {
-        // H430 (Elohim) está en WordCacheCondition.
+        // H430 (Elohim) está en la lista de populares de StrongCode.
         assertThat(cacheControlDeStats("H430"))
                 .as("sin esta cabecera CloudFront no guarda nada, por muy alto que esté el TTL")
                 .contains("max-age=86400")
@@ -84,5 +84,29 @@ class StrongControllerTest {
     @DisplayName("el detalle con filtros tampoco es cacheable")
     void detalleConFiltrosNoEsCacheable() {
         assertThat(cacheControlDeDetalle("H430", "elohim", "Dios")).isEqualTo("no-store");
+    }
+
+    @Test
+    @DisplayName("un código popular en minúsculas también es cacheable")
+    void codigoPopularEnMinusculasEsCacheable() {
+        // Antes el controlador comparaba la ruta sin normalizar: `h430` se cacheaba en memoria
+        // (el servicio sí pasaba a mayúsculas) pero salía con no-store hacia CloudFront.
+        assertThat(cacheControlDeStats("h430")).contains("max-age=86400");
+    }
+
+    /**
+     * Formato inválido → 404 sin llegar al servicio. {@code %} y {@code _} son comodines del
+     * {@code LIKE}; tres códigos no son un compuesto (antes se ignoraba el tercero en silencio).
+     */
+    @Test
+    @DisplayName("un código mal formado da 404 sin llamar al servicio")
+    void codigoMalFormadoEs404SinConsultar() {
+        for (String raw : new String[]{"H%", "H_ G_", "H1 H2 H3"}) {
+            assertThatThrownBy(() -> controlador().getStrongKeywordsGrouped(raw))
+                    .isInstanceOf(ResourceNotFoundException.class);
+            assertThatThrownBy(() -> controlador().getStrongDetail(raw, null, null, null))
+                    .isInstanceOf(ResourceNotFoundException.class);
+        }
+        verifyNoInteractions(strongService);
     }
 }

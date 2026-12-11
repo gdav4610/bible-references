@@ -1,8 +1,9 @@
 package com.gdav.bible.bible_references.controller;
 
-import com.gdav.bible.bible_references.config.WordCacheCondition;
+import com.gdav.bible.bible_references.exception.ResourceNotFoundException;
 import com.gdav.bible.bible_references.model.SourceWordResponse;
 import com.gdav.bible.bible_references.model.SourceWordWithKeywordStatsResponse;
+import com.gdav.bible.bible_references.model.StrongCode;
 import com.gdav.bible.bible_references.service.IStrongService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -41,11 +42,22 @@ public class StrongController {
     private static final long CACHE_STRONG_SECONDS = 86_400L;
 
     private final IStrongService strongService;
-    private final WordCacheCondition wordCacheCondition;
 
-    public StrongController(IStrongService strongService, WordCacheCondition wordCacheCondition) {
+    public StrongController(IStrongService strongService) {
         this.strongService = strongService;
-        this.wordCacheCondition = wordCacheCondition;
+    }
+
+    /**
+     * Un código mal formado no puede existir en la base de datos, así que se responde como
+     * inexistente (404), igual que antes de que el parseo saliera del servicio: el contrato
+     * HTTP no cambia. No se repite la entrada en el mensaje porque puede ser cualquier cosa.
+     */
+    private static StrongCode parse(String strongCode) {
+        try {
+            return StrongCode.of(strongCode);
+        } catch (IllegalArgumentException e) {
+            throw new ResourceNotFoundException("Malformed strong code");
+        }
     }
 
     @Operation(
@@ -96,16 +108,17 @@ public class StrongController {
     public ResponseEntity<SourceWordWithKeywordStatsResponse> getStrongKeywordsGrouped(
             @Parameter(description = "Código Strong (simple o compuesto)", example = "H430")
             @PathVariable @NotBlank String strongCode) {
-        SourceWordWithKeywordStatsResponse response = strongService.getStrongKeywordsGrouped(strongCode);
+        StrongCode code = parse(strongCode);
+        SourceWordWithKeywordStatsResponse response = strongService.getStrongKeywordsGrouped(code);
 
         // Misma convención que BibleController: la lista de códigos populares vive en el
-        // código —WordCacheCondition— y el CDN solo obedece. El defecto es no cachear, de
+        // código —StrongCode.isPopular()— y el CDN solo obedece. El defecto es no cachear, de
         // modo que ampliar la caché sea siempre una decisión explícita.
         //
         // Este endpoint es el mejor candidato de la API: desde que se quitó `includeLXX` no
         // tiene ningún parámetro de consulta, así que la ruta determina la respuesta por
         // completo y no hay forma de que dos peticiones distintas colisionen en la clave.
-        CacheControl cacheControl = wordCacheCondition.shouldCacheWithJustOneParam(strongCode)
+        CacheControl cacheControl = code.isPopular()
                 ? CacheControl.maxAge(CACHE_STRONG_SECONDS, TimeUnit.SECONDS).cachePublic()
                 : CacheControl.noStore();
 
@@ -166,7 +179,7 @@ public class StrongController {
             @RequestParam(name = "translatedWord", required = false) String translatedWord,
             @Parameter(description = "Filtro opcional por libro, del 1 (Génesis) al 66 (Apocalipsis)", example = "1")
             @RequestParam(name = "idBook", required = false) @Min(1) @Max(66) Integer idBook) {
-        SourceWordResponse response = strongService.getStrongDetail(strongCode, transliteratedWord, translatedWord, idBook);
+        SourceWordResponse response = strongService.getStrongDetail(parse(strongCode), transliteratedWord, translatedWord, idBook);
 
         // `no-store` siempre, aunque el código esté en la lista de populares. A diferencia de
         // /stats, aquí la respuesta depende de `transliteratedWord`, `translatedWord` e `idBook`, y la

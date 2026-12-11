@@ -1,0 +1,41 @@
+{
+  "permissions": {
+    "ask": [
+      "Bash(aws * delete-*)",
+      "Bash(aws * update-alias *)",
+      "Bash(aws * modify-db-instance *)",
+      "Bash(aws * update-distribution *)",
+      "Bash(aws * get-secret-value *)",
+      "Bash(aws * rm *)",
+      "Bash(aws * rb *)",
+      "Bash(terraform apply *)",
+      "Bash(terraform destroy *)",
+      "Bash(terraform * apply *)",
+      "Bash(terraform * destroy *)",
+      "PowerShell(aws * delete-*)",
+      "PowerShell(aws * update-alias *)",
+      "PowerShell(aws * modify-db-instance *)",
+      "PowerShell(aws * update-distribution *)",
+      "PowerShell(aws * get-secret-value *)",
+      "PowerShell(aws * rm *)",
+      "PowerShell(aws * rb *)",
+      "PowerShell(terraform apply *)",
+      "PowerShell(terraform destroy *)",
+      "PowerShell(terraform * apply *)",
+      "PowerShell(terraform * destroy *)"
+    ]
+  },
+  "extraKnownMarketplaces": {
+    "gdav-toolkit": {
+      "source": {
+        "source": "directory",
+        "path": "C:/Users/gdav0/Documents/proyectos_codigo/claude-toolkit"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "spring-nfr@gdav-toolkit": true,
+    "nfr-docs@gdav-toolkit": true,
+    "aws-ops@gdav-toolkit": true
+  }
+}

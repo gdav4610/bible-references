@@ -24,7 +24,7 @@ que había de verdad.
 ### Listener y reglas
 
 Un único listener **HTTP :80**. El orden importa y es el que documenta
-`approach-spec-driven-development.md`: la acción por defecto rechaza, y una regla explícita
+la skill `aws-ops:cdn-origin-exposure`: la acción por defecto rechaza, y una regla explícita
 deja pasar solo lo que trae la cabecera del CDN.
 
 | Prioridad | Condición | Acción |
@@ -56,7 +56,8 @@ tráfico.
 
 > El health check del balanceador y el del contenedor eran independientes y podían discrepar
 > sin que nada lo advirtiera; por eso ambos apuntaban al mismo endpoint. Ese detalle costó un
-> incidente entero y está en `docs/runbook-hallazgo-0-bucle-reinicio.md`.
+> incidente entero; la lección está en la skill `aws-ops:container-healthcheck` (el runbook del
+> incidente sigue en el historial de git, commit `3b4e054`).
 
 ## Qué cuesta ahora recrearlo
 

@@ -1,6 +1,6 @@
 # Requisitos no funcionales — bible-references
 
-Instancia de `docs/templates/requirements.md` rellenada con el estado **real** del sistema a
+Instancia de la plantilla de la skill `nfr-docs:nfr-document` rellenada con el estado **real** del sistema a
 **2026-09-01**, tras publicar la versión 14 de la Lambda.
 
 ## Procedencia de cada dato
@@ -41,7 +41,7 @@ lleva una marca:
 | Responsable | Una persona, sin equipo ni guardia | ✔ |
 | Fecha de la versión | 2026-09-01 | |
 | Estado | **Borrador**: describe la realidad, no compromisos acordados | |
-| Documentos relacionados | `aws-architecture.md`, `wiki/`, `templates/requirements.md` | ✔ |
+| Documentos relacionados | `aws-architecture.md`, `wiki/`; plantilla en la skill `nfr-docs:nfr-document` | ✔ |
 
 ### Alcance
 
@@ -250,7 +250,7 @@ la Lambda se factura igual que una petición legítima.
 | Caída de una zona | **Caída del servicio.** RDS es Single-AZ | ✔ |
 | RDS no alcanzable | 500 en ~5 s: `connection-timeout` de Hikari a 5 s y `connectTimeout` de pgjdbc a 2 s, puestos precisamente para no colgarse 30 s | ✔ |
 | Petición fuera de la ventana | 500 rápido, no 504 tras medio minuto | ✔ |
-| Despliegue defectuoso | **Sin versión anterior** (sirve la 24 desde el 2026-11-26; 21–23 borradas). Volver atrás exige recompilar y publicar | ✔ |
+| Despliegue defectuoso | `update-alias` de `live` a la **25** (o la 24); sirve la 26 desde el 2026-12-02; 13–23 borradas | ✔ |
 | Pérdida de la función | Reconstrucción manual: **no hay infraestructura como código con estado adoptado** | ✔ |
 
 ---
@@ -288,17 +288,19 @@ Ventana de servicio: 15 h 30 min/día × 30 días = **27.900 min/mes**.
 
 | Caché | Ámbito | TTL | Clave                              | Invalidación | |
 |---|---|---|------------------------------------|---|---|
-| CloudFront | Global | 86.400 s | Ruta, **sin query strings**        | Invalidación manual | ✔ |
+| CloudFront | Global | **No cachea `/api/*`**: política `Managed-CachingDisabled` (TTL 0) | — | — | ✔ medido 2026-12-02 |
 | Caffeine `chapters` | Por instancia | 24 h | `idBible_idBook _chapter_idVerse`  | Expiración o reciclado del entorno | ✔ |
 | Caffeine `strongStats` | Por instancia | 24 h | Código en mayúsculas               | Ídem | ✔ |
-| Caffeine `strongDetails` | Por instancia | 24 h | Código + transliterada + traducida | Ídem | ✔ |
+| Caffeine `strongDetails` | Por instancia | 24 h | Lista `[código, transliterada, traducida, idBook]` | Ídem | ✔ |
 
-Límite común: `maximumSize=500`, `expireAfterWrite=24h`. Solo entra lo que autorizan
-`VerseCacheCondition` (9 capítulos) y `WordCacheCondition` (3 códigos). ✔
+Límite común: `maximumSize=500`, `expireAfterWrite=24h`; **`strongDetails` lleva el suyo, `maximumSize=50`** (`app.cache.strong-details-spec`, aplicado por `config.CacheConfig`): su condición solo filtra por código y cada entrada pesa hasta ~0,7 MB, así que el peor caso queda en ~35 MB sobre 2048 MB. Solo entra lo que autorizan
+`ChapterRef.isCacheable()` (9 capítulos) y `StrongCode.isPopular()` (3 códigos), ambos en `model`. ✔
 
-**Endpoints con `no-store` deliberado**, porque la clave de CloudFront no lleva query strings y
-cachearlos serviría la respuesta de una petición a otra: `/api/bible/search` y
-`/api/strongs/{code}/details`. ✔
+**Endpoints con `no-store` deliberado**: `/api/bible/search` y `/api/strongs/{code}/details`,
+cuya respuesta depende de query params. Hoy CloudFront no cachea `/api/*`, así que el `no-store`
+es preventivo: si se activara la caché con `CachingOptimized`, su clave no lleva query strings y
+serviría la respuesta de una petición a otra. El `public` de los capítulos y códigos populares
+solo lo aprovecha hoy el navegador. ✔ medido 2026-12-02
 
 ### Transacciones
 
@@ -456,7 +458,7 @@ Sin requisitos aplicables: no se tratan datos personales ni regulados. ✔
 | Personas operando | 1 | Cualquier diseño que exija guardia es inviable | ✔ |
 | Guardia | Ninguna | Una caída nocturna se descubre por la mañana | ✔ |
 | Despliegue | **Manual**, desde el portátil | El pipeline de GitHub Actions despliega a ECS, que tiene `desiredCount 0`: no actualiza producción | ✔ |
-| Vuelta atrás | **Ninguna versión publicada a la que volver** | Recompilar del árbol local y publicar: minutos, no segundos (13–23 borradas, las últimas el 2026-11-26) | ✔ |
+| Vuelta atrás | `update-alias` de `live` a la **25** (o la 24) | Inmediata (sirve la 26 desde el 2026-12-02; 13–23 borradas, las últimas el 2026-11-26) | ✔ |
 | Infraestructura como código | Terraform **sin estado adoptado** | Hoy es la vía de reconstrucción, no el seguro | ✔ |
 | Migraciones de esquema | **Ninguna herramienta.** `ddl-auto: none`, sin Flyway | Los cambios se aplican a mano, en orden, desde `docs/sql/` | ✔ |
 | Código en producción | **No versionado**: se construye del árbol local | Un accidente en la carpeta y no hay forma de reconstruirlo | ✔ |
@@ -511,7 +513,7 @@ Sin requisitos aplicables: no se tratan datos personales ni regulados. ✔
 | NFR-03 | La búsqueda usa índice | `Bitmap Index Scan` | `docs/sql/03-explain.sql` | ✔ Cumple (2026-09-01) |
 | NFR-04 | El origen no es alcanzable sin el secreto del borde | 403 | Petición directa a la URL de ejecución | ✔ Cumple |
 | NFR-05 | La base de datos no es alcanzable desde internet | Sin IP pública | `describe-db-instances` | ✔ Cumple |
-| NFR-06 | Existe versión anterior para vuelta atrás | ≥ 1 | `list-versions-by-function` | ✖ **Incumple** desde el 2026-11-26: solo existe la 24 |
+| NFR-06 | Existe versión anterior para vuelta atrás | ≥ 1 | `list-versions-by-function` | ✔ Cumple desde el 2026-12-02: existen la 24 y la 25 (sirve la 26) |
 | NFR-07 | Coste mensual bajo el umbral | < 12 USD | Alarma de facturación | ✔ Cumple (agosto) |
 | NFR-08 | Latencia p95 del backend | ▷ 2,5 s | `IntegrationLatency`: **2.467 ms** | ✔ Cumple (umbral fijado sobre lo real) |
 | NFR-08b | Latencia p95 **por endpoint** | ▷ Por definir | Access log del stage, desde el 2026-09-01 | ✔ Instrumentado; falta acordar umbral |
@@ -535,3 +537,9 @@ Sin requisitos aplicables: no se tratan datos personales ni regulados. ✔
 | 2026-11-26 | Vuelta atrás y NFR-06 apuntan a la 21 (sirve la 22) | Publicada la 22: `keywordStatsTranslated` vuelve al top 25 sin umbral. Solo se tocaron esas filas |
 | 2026-11-26 | Vuelta atrás y NFR-06 apuntan a la 22 (sirve la 23); 20 borrada | Publicada la 23: `keywordStatsTranslated` pasa a top 40. Solo se tocaron esas filas |
 | 2026-11-26 | Sin versión de vuelta atrás; NFR-06 pasa a incumplir | Publicada la 24 (`keywordStatsTranslated` top 50) y borradas 21–23 a petición del usuario. Solo se tocaron esas filas |
+| 2026-12-01 | §7: la lista de capítulos cacheables pasa de `config.VerseCacheCondition` a `model.ChapterRef` | Refactor de la regla 1 (el servicio dependía de `config` vía `T(...)` en SpEL). Misma lista y mismo formato de clave; publicado en la **25** (2026-12-02). Solo se tocó esa fila |
+| 2026-12-01 | §7: la lista de códigos Strong cacheables pasa de `config.WordCacheCondition` a `model.StrongCode.isPopular()` | Mismo refactor (el servicio dependía de `config` vía `@wordCacheCondition` en SpEL). Misma lista; un código en minúsculas (`h430`) ahora también sale cacheable hacia CloudFront. Un código mal formado sigue dando 404. Publicado en la **25** (2026-12-02). Solo se tocó esa fila |
+| 2026-12-02 | Vuelta atrás y NFR-06 apuntan a la 24 (sirve la 25); NFR-06 vuelve a cumplir. §7: CloudFront no cachea `/api/*` | Publicada la 25: refactor de caché (`ChapterRef`, `BibleEdition`, `StrongCode.isPopular()` en lugar de `VerseCacheCondition`/`WordCacheCondition`), sin cambio funcional. Al verificarla, `get-distribution-config` mostró `Managed-CachingDisabled` en `/api/*` y peticiones repetidas salen `Miss`: la fila de CloudFront y el párrafo de `no-store` describían una caché que no existe (corregidos también en `CLAUDE.md`). Solo se tocaron esas filas y ese párrafo |
+| 2026-12-02 | §7: la clave de `strongDetails` pasa de cadena concatenada con `_` a lista SpEL | Con texto libre, `("a_b","c")` y `("a","b_c")` colisionaban, y un parámetro ausente se confundía con la palabra `"null"`; tres tests nuevos en `ServiceCachingTest`. Publicado en la **26** (2026-12-02). Solo se tocó esa fila |
+| 2026-12-02 | Vuelta atrás y NFR-06 apuntan a la 25 (sirve la 26) | Publicada la 26: clave de `strongDetails` como lista (sin colisiones) y tests de acierto de `strongStats`. Solo se tocaron esas filas |
+| 2026-12-02 | §7: `strongDetails` pasa a `maximumSize=50` propio | Hallazgo bajo del `/nfr-review`: combinaciones reales de palabras de los códigos populares podían llenar las 500 entradas comunes (~0,7 MB cada una) y desalojar los detalles populares. Test en `ServiceCachingTest`. **No publicado aún.** Solo se tocaron esa línea y esta fila |

@@ -48,6 +48,13 @@ dominio del que dependan *ambos*, servicio y condición.
 
 Es literalmente la D de SOLID, y aquí son unas quince líneas.
 
+> **Hecho el 2026-12-01.** La regla vive en `model.BibleEdition` y la lista de capítulos
+> cacheables en `model.ChapterRef`, que el servicio recibe como parámetro: `@Cacheable` usa
+> `#ref.cacheKey()` y `#ref.isCacheable()`, sin `T(...)` ni referencias a beans por nombre.
+> `VerseCacheCondition` se eliminó. Lo mismo para los códigos Strong: `StrongCode.isPopular()`
+> sustituye a `WordCacheCondition`. `ArchitectureTest` (`sin_dependencias_ocultas_en_spel`)
+> impide que vuelvan `T(...)` o `@bean` en las anotaciones de caché.
+
 ### 2. Un value object donde hoy hay manipulación de cadenas
 
 En `StrongService` aparecía tres veces el mismo patrón: `strongCode.contains(" ")`,

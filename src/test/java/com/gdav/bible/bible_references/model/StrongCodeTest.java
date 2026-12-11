@@ -53,4 +53,13 @@ class StrongCodeTest {
         assertThrows(IllegalArgumentException.class, () -> new StrongCode("h430", null));
         assertThrows(IllegalArgumentException.class, () -> new StrongCode("H1", "H 2"));
     }
+
+    @Test
+    void isPopular_comparaLaFormaCanonica() {
+        assertTrue(StrongCode.of("H430").isPopular());
+        assertTrue(StrongCode.of(" h430 ").isPopular());
+        assertTrue(StrongCode.of("g4151   g2316").isPopular());
+        assertFalse(StrongCode.of("G2316 G4151").isPopular());
+        assertFalse(StrongCode.of("H7225").isPopular());
+    }
 }

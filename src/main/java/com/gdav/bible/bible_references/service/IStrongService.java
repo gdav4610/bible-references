@@ -1,5 +1,6 @@
 package com.gdav.bible.bible_references.service;
 
+import com.gdav.bible.bible_references.model.StrongCode;
 import com.gdav.bible.bible_references.model.SourceWordResponse;
 import com.gdav.bible.bible_references.model.SourceWordWithKeywordStatsResponse;
 
@@ -12,11 +13,11 @@ public interface IStrongService {
      * <p>Incluye {@code keywordBookStats}: las apariciones de la keyword agrupadas por libro,
      * ordenadas por conteo descendente.
      *
-     * @param strongCode código Strong (simple o compuesto separado por espacio)
+     * @param strongCode código Strong ya normalizado y validado
      * @return palabra fuente con estadísticas de keywords
-     * @throws com.gdav.bible.bible_references.exception.ResourceNotFoundException si el código no existe o está mal formado
+     * @throws com.gdav.bible.bible_references.exception.ResourceNotFoundException si el código no existe (validar el formato es de quien construye el {@link StrongCode})
      */
-    SourceWordWithKeywordStatsResponse getStrongKeywordsGrouped(String strongCode);
+    SourceWordWithKeywordStatsResponse getStrongKeywordsGrouped(StrongCode strongCode);
 
     /**
      * Devuelve el detalle de una palabra fuente con sus versículos asociados.
@@ -26,15 +27,15 @@ public interface IStrongService {
      * los dos. La lista va acotada a {@link #MAX_DETAIL_KEYWORDS}; {@code truncated} indica si
      * había más.
      *
-     * @param strongCode         código Strong (simple o compuesto)
+     * @param strongCode         código Strong ya normalizado y validado
      * @param transliteratedWord filtro opcional por palabra transliterada
      * @param translatedWord     filtro opcional por palabra traducida
      * @param idBook             filtro opcional por libro (1–66); {@code null} no filtra
      * @return detalle de la palabra fuente
      * @throws com.gdav.bible.bible_references.exception.ResourceNotFoundException si el código no
-     *         existe, está mal formado o no tiene apariciones que cumplan los filtros
+     *         existe o no tiene apariciones que cumplan los filtros
      */
-    SourceWordResponse getStrongDetail(String strongCode, String transliteratedWord, String translatedWord, Integer idBook);
+    SourceWordResponse getStrongDetail(StrongCode strongCode, String transliteratedWord, String translatedWord, Integer idBook);
 
     /**
      * Tope de apariciones en el detalle.

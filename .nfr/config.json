@@ -1,0 +1,11 @@
+{
+  "hotPathLint": {
+    "mode": "warn"
+  },
+  "protectedPaths": [
+    "**/*ThreadPool*Config*.java",
+    "**/*Executor*Config*.java",
+    "**/application*.yaml",
+    "**/application*.yml"
+  ]
+}

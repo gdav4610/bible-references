@@ -9,7 +9,7 @@ repositorio ni de lo que dijeran versiones anteriores.
 
 > **Qué cambió respecto a la versión anterior.** Aquel documento describía la arquitectura
 > ECS + ALB, borrada en agosto de 2026, y arrastraba avisos sobre recursos inexistentes. Se
-> conserva íntegro en **`aws-architecture-with-ecs-alb.md`** como registro histórico. Este ocupa
+> borró el 2026-12-02; queda en el historial de git (`git show 3b4e054:docs/aws-architecture-with-ecs-alb.md`). Este ocupa
 > su lugar y describe **solo lo que existe hoy**, remitiendo a los documentos especializados
 > para el detalle.
 
@@ -22,9 +22,8 @@ repositorio ni de lo que dijeran versiones anteriores.
 | Qué había configurado en el ALB al borrarlo | `alb-borrado-configuracion.md` |
 | Cómo volver atrás desde Lambda | `runbook-vuelta-atras-lambda.md` |
 | Qué se apagó para bajar la factura | `runbook-ahorro-costos.md` |
-| El bucle de reinicio del servicio ECS | `runbook-hallazgo-0-bucle-reinicio.md` |
-| Cómo el ALB era alcanzable saltándose el CDN | `runbook-hallazgo-2-alb-bypass.md` |
-| Convenciones de código y de PR | `approach-spec-driven-development.md` |
+| Lecciones de los incidentes de health check y de exposición del origen | skills `aws-ops:container-healthcheck` y `aws-ops:cdn-origin-exposure` (los runbooks de los hallazgos 0 y 2 se borraron el 2026-12-02; siguen en el commit `3b4e054`) |
+| Convenciones de código | skill `spring-nfr:spring-conventions` |
 
 ## Camino real del tráfico
 
@@ -223,7 +222,7 @@ Es decir:
 > El workflow además ejecuta `aws ecs describe-task-definition > task-definition.json` antes de
 > renderizar, de modo que **sobrescribe el archivo versionado** con lo registrado en AWS. Editar
 > ese archivo en el repositorio no tiene efecto; los cambios de CPU, memoria o health check hay
-> que registrarlos como revisión nueva. Ver `approach-spec-driven-development.md`.
+> que registrarlos como revisión nueva.
 
 ## Hallazgos abiertos
 
@@ -247,7 +246,7 @@ Es decir:
 
 | # | Hallazgo | Cómo se cerró |
 |---|---|---|
-| 0 | Bucle de reinicio del servicio ECS | `runbook-hallazgo-0-bucle-reinicio.md` |
+| 0 | Bucle de reinicio del servicio ECS | `curl` ausente en la imagen; lección en `aws-ops:container-healthcheck` |
 | 1 | La base de datos estaba expuesta a internet | sin IP pública, SG dedicado |
 | 2 | El ALB era alcanzable saltándose CloudFront | el ALB ya no existe; `OriginVerifyFilter` cubre el equivalente |
 | 3 | Sin resiliencia en la capa de datos | **deletion protection activa y backups a 7 días**, verificado |

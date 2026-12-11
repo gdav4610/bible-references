@@ -1,6 +1,5 @@
 package com.gdav.bible.bible_references.controller;
 
-import com.gdav.bible.bible_references.config.VerseCacheCondition;
 import com.gdav.bible.bible_references.model.SearchResultResponse;
 import com.gdav.bible.bible_references.service.IBibleService;
 import org.junit.jupiter.api.DisplayName;
@@ -35,10 +34,9 @@ class BibleControllerTest {
     @Mock
     private IBibleService bibleService;
 
-    private final VerseCacheCondition verseCacheCondition = new VerseCacheCondition();
 
     private BibleController controlador() {
-        return new BibleController(bibleService, verseCacheCondition);
+        return new BibleController(bibleService);
     }
 
     @Test

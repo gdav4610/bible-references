@@ -74,13 +74,20 @@ spring:
       # `verses`. Aquí rige para todas las cachés: los datos de referencia no
       # cambian, así que expirar de más solo cuesta una consulta.
       # maximumSize es un tope de seguridad, no un límite operativo: lo que entra
-      # en caché ya lo restringen VerseCacheCondition y WordCacheCondition desde
+      # en caché ya lo restringen ChapterRef.isCacheable() y StrongCode.isPopular() desde
       # las condiciones SpEL de @Cacheable. Importa porque la caché vive en la
       # memoria del proceso y Hazelcast no imponía ningún límite.
+      # Rige para chapters y strongStats. strongDetails tiene el suyo en
+      # app.cache.strong-details-spec (ver config.CacheConfig).
       spec: maximumSize=500,expireAfterWrite=24h
 
 # Dominio del frontend (CloudFront). Reemplazar por su dominio, por ejemplo: https://d123.cloudfront.net
 app:
+  cache:
+    # Tope propio de strongDetails: su condición solo filtra por código, y cada combinación
+    # real de palabras y libro de los 3 códigos populares es una entrada de hasta ~0,7 MB.
+    # 50 entradas acotan el peor caso a ~35 MB de JSON sobre 2048 MB de la función.
+    strong-details-spec: maximumSize=50,expireAfterWrite=24h
   frontend:
     origin: "https://escrituraclave.com,https://www.escrituraclave.com,http://localhost:3000"
   origin-verify:

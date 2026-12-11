@@ -1558,7 +1558,7 @@ Dos cosas lo hacían peor de lo que aparenta un 502:
   No hacía falta un usuario raro para romperlo: bastaba con que crecieran los datos.
 
 De fondo, el endpoint incumplía una regla que ya estaba escrita en
-`approach-spec-driven-development.md` —*«para operaciones costosas, usar paginación y
+las convenciones del proyecto (hoy, skill `spring-nfr:spring-conventions`) —*«para operaciones costosas, usar paginación y
 límites por defecto en consultas»*—. Lambda no introdujo el defecto: lo hizo visible.
 
 ### Cómo se acotó

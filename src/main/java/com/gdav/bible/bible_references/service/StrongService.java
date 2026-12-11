@@ -38,17 +38,16 @@ public class StrongService implements IStrongService {
      * acierto se ahorra ahora <b>las tres o cuatro consultas</b> del método —no solo una cada
      * vez— y todo el armado de la respuesta.
      *
-     * <p>La clave se normaliza a mayúsculas porque el resto del método trabaja con
-     * {@code keyUpper}: sin eso, {@code h430} y {@code H430} ocuparían dos entradas con el
-     * mismo contenido.
+     * <p>La clave es la forma canónica de {@link StrongCode} (mayúsculas, espacios colapsados):
+     * {@code h430} y {@code H430 } comparten entrada. Qué códigos se cachean lo decide
+     * {@link StrongCode#isPopular()}, el mismo criterio que usa el controlador para CloudFront.
      */
     @Override
-    @Cacheable(value = "strongStats", key = "#strongCode.toUpperCase()",
-            condition = "@wordCacheCondition.shouldCacheWithJustOneParam(#strongCode.toUpperCase())")
+    @Cacheable(value = "strongStats", key = "#strongCode.value()", condition = "#strongCode.isPopular()")
     @Transactional(readOnly = true)
-    public SourceWordWithKeywordStatsResponse getStrongKeywordsGrouped(String strongCode) {
+    public SourceWordWithKeywordStatsResponse getStrongKeywordsGrouped(StrongCode strongCode) {
         List<String> sources = List.of("HEBREW AT", "TR");
-        StrongCode code = parse(strongCode);
+        StrongCode code = strongCode;
         String keyUpper = code.value();
 
         String secondKey = code.isCompound() ? code.second() : code.first();
@@ -138,21 +137,28 @@ public class StrongService implements IStrongService {
      * primera. Cachear a la altura del caso de uso hace que la clave sea, por construcción,
      * lo que distingue una petición de otra.
      *
-     * <p>Solo afectaba a los códigos de la lista de {@code WordCacheCondition} —los únicos
+     * <p>Solo afectaba a los códigos populares de {@link StrongCode#isPopular()} —los únicos
      * que se cacheaban— y solo a la caché en memoria de cada instancia: el controlador
      * responde {@code no-store} en este endpoint, así que CloudFront nunca lo propagó.
      *
      * <p>Por lo mismo, {@code idBook} entra en la clave: sin él, la petición filtrada por
      * libro y la que no lo está compartirían entrada.
+     *
+     * <p><b>La clave es una lista, no una cadena concatenada</b> (corregido el 2026-12-02). Con
+     * {@code '_'} como separador y palabras de texto libre, {@code ("a_b", "c")} y
+     * {@code ("a", "b_c")} daban la misma cadena, y un parámetro ausente se confundía con la
+     * palabra {@code "null"}. La lista en línea de SpEL compara elemento a elemento y distingue
+     * {@code null}; el código va en su forma canónica para que {@code h430} y {@code H430}
+     * compartan entrada.
      */
     @Override
     @Cacheable(value = "strongDetails",
-            key = "#strongCode.toUpperCase() + '_' + #transliteratedWord + '_' + #translatedWord + '_' + #idBook",
-            condition = "@wordCacheCondition.shouldCacheWithJustOneParam(#strongCode.toUpperCase())")
+            key = "{#strongCode.value(), #transliteratedWord, #translatedWord, #idBook}",
+            condition = "#strongCode.isPopular()")
     @Transactional(readOnly = true)
-    public SourceWordResponse getStrongDetail(String strongCode, String transliteratedWord, String translatedWord, Integer idBook) {
+    public SourceWordResponse getStrongDetail(StrongCode strongCode, String transliteratedWord, String translatedWord, Integer idBook) {
         List<String> sources = List.of("HEBREW AT", "TR");
-        StrongCode code = parse(strongCode);
+        StrongCode code = strongCode;
         String keyUpper = code.value();
 
         if (code.isCompound()) {
@@ -198,20 +204,6 @@ public class StrongService implements IStrongService {
                 acotar(sourceKeywordsWithVerse, keyUpper),
                 truncated
         );
-    }
-
-    /**
-     * Un código mal formado no puede existir en la base de datos, así que se responde como
-     * inexistente: es la excepción que declara la interface, y una implementación no puede
-     * ampliar el contrato con otra. No se repite la entrada en el mensaje porque puede ser
-     * cualquier cosa.
-     */
-    private static StrongCode parse(String strongCode) {
-        try {
-            return StrongCode.of(strongCode);
-        } catch (IllegalArgumentException e) {
-            throw new ResourceNotFoundException("Malformed strong code");
-        }
     }
 
     /**

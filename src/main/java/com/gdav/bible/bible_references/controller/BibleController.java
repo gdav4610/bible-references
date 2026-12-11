@@ -1,6 +1,6 @@
 package com.gdav.bible.bible_references.controller;
 
-import com.gdav.bible.bible_references.config.VerseCacheCondition;
+import com.gdav.bible.bible_references.model.ChapterRef;
 import com.gdav.bible.bible_references.model.ChapterResponse;
 import com.gdav.bible.bible_references.model.SearchResultResponse;
 import com.gdav.bible.bible_references.service.IBibleService;
@@ -37,11 +37,8 @@ public class BibleController {
     private static final long CACHE_CHAPTER_SECONDS = 86_400L;
 
     private final IBibleService bibleService;
-    private final VerseCacheCondition verseCacheCondition;
-
-    public BibleController(IBibleService bibleService, VerseCacheCondition verseCacheCondition) {
+    public BibleController(IBibleService bibleService) {
         this.bibleService = bibleService;
-        this.verseCacheCondition = verseCacheCondition;
     }
 
     @Operation(
@@ -98,9 +95,10 @@ public class BibleController {
             @Parameter(description = "Usar fuente LXX (Septuaginta)", example = "false")
             @RequestParam(name = "includeLXX", required = false) Boolean includeLxx) {
 
-        ChapterResponse respuesta = bibleService.getChapter(idBook, chapter, idVerse, includeLxx);
+        ChapterRef ref = ChapterRef.of(idBook, chapter, idVerse, includeLxx);
+        ChapterResponse respuesta = bibleService.getChapter(ref);
 
-        // Solo los capítulos de la lista de VerseCacheCondition viajan con Cache-Control, y
+        // Solo los capítulos de la lista de ChapterRef viajan con Cache-Control, y
         // por tanto solo esos los guarda CloudFront en el borde. El resto salen con
         // `no-store`, de modo que el comportamiento por defecto sigue siendo no cachear:
         // añadir un capítulo es una decisión explícita, no un olvido.
@@ -108,7 +106,7 @@ public class BibleController {
         // Marcarlo aquí y no en CloudFront es deliberado: la lista de capítulos populares
         // vive en el código, así que ampliarla no exige tocar la configuración del CDN ni
         // crear un comportamiento de caché por cada ruta.
-        CacheControl cacheControl = verseCacheCondition.shouldCacheChapter(idBook, chapter, idVerse, includeLxx)
+        CacheControl cacheControl = ref.isCacheable()
                 ? CacheControl.maxAge(CACHE_CHAPTER_SECONDS, TimeUnit.SECONDS).cachePublic()
                 : CacheControl.noStore();
 

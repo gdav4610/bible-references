@@ -87,11 +87,33 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- Reglas de arquitectura de la skill spring-nfr:spring-conventions como tests
+             (ArchitectureTest). No la gestiona el BOM de Spring Boot: lleva versión. -->
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit-junit5</artifactId>
+            <version>1.5.1</version>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- PostgreSQL real en un contenedor, para BibleSearchPostgresTest. Requiere Docker;
+             sin él, esa prueba se omite. -->
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+
         <!-- Base de datos en memoria, solo para que StreamLambdaHandlerTest pueda levantar
              el contexto completo de Spring sin depender de una PostgreSQL real.
              No sustituye a las pruebas contra PostgreSQL: la única consulta nativa del
              proyecto (SearchRepository) usa `unaccent` y el operador `~*`, que H2 no
-             entiende. Como las consultas nativas no se validan al arrancar el contexto,
+             entiende; la cubre BibleSearchPostgresTest. Como las consultas nativas no se validan al arrancar el contexto,
              eso no impide la prueba, pero sí acota qué se puede probar con H2. -->
         <dependency>
             <groupId>com.h2database</groupId>
@@ -203,7 +225,13 @@
 
                          El efecto en el build es que la JVM de pruebas no termina sola y surefire
                          espera 30 s antes de matarla. Se baja a 5 s: el resultado de las pruebas
-                         ya está decidido cuando esto ocurre. -->
+                         ya está decidido cuando esto ocurre.
+
+                         Corrección 2026-12-01: la JVM no terminaba por un deadlock al apagar
+                         (ddl-auto create-drop pidiendo conexión a un pool que CRaC ya había
+                         suspendido), no por el contexto vivo. Resuelto en
+                         application-lambdatest.yaml; desde entonces la JVM sale sola. El
+                         timeout se mantiene solo como red de seguridad. -->
                     <forkedProcessExitTimeoutInSeconds>5</forkedProcessExitTimeoutInSeconds>
                 </configuration>
             </plugin>

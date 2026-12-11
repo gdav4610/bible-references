@@ -1,6 +1,7 @@
 package com.gdav.bible.bible_references.model;
 
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -21,6 +22,16 @@ import java.util.regex.Pattern;
 public record StrongCode(String first, String second) {
 
     private static final Pattern PART = Pattern.compile("[A-Z0-9]+");
+
+    /**
+     * Códigos populares: los únicos que se cachean, en memoria (`strongStats`, `strongDetails`)
+     * y, para `/stats`, también en CloudFront. Declarada después de {@link #PART}: el
+     * constructor la usa al crear estas constantes.
+     */
+    private static final Set<StrongCode> POPULAR = Set.of(
+            StrongCode.of("H430"),          // Elohim
+            StrongCode.of("G5547"),         // Christós
+            StrongCode.of("G4151 G2316"));  // Pneuma Theou
 
     public StrongCode {
         if (first == null || !PART.matcher(first).matches()) {
@@ -46,6 +57,11 @@ public record StrongCode(String first, String second) {
             throw new IllegalArgumentException("Código Strong mal formado");
         }
         return new StrongCode(parts[0], parts.length == 2 ? parts[1] : null);
+    }
+
+    /** Si el código está en la lista de populares que se cachean. */
+    public boolean isPopular() {
+        return POPULAR.contains(this);
     }
 
     public boolean isCompound() {

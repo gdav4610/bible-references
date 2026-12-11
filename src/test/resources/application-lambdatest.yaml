@@ -14,7 +14,13 @@ spring:
     hibernate:
       # Crea el esquema a partir de las entidades: las tablas quedan vacías, que es
       # justo lo que hace falta. Con datos reales la prueba dependería de un dump.
-      ddl-auto: create-drop
+      #
+      # `create` y NO `create-drop`: el drop se ejecuta al cerrar el contexto, después de
+      # que HikariCheckpointRestoreLifecycle haya suspendido el pool. Hibernate pide
+      # entonces una conexión y se bloquea para siempre en SuspendResumeLock: la JVM de
+      # pruebas no termina y surefire tiene que matarla (y a veces ni eso: colgó el build
+      # más de 10 min el 2026-12-01). En H2 en memoria el drop no aporta nada.
+      ddl-auto: create
     show-sql: false
     properties:
       hibernate:

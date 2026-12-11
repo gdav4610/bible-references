@@ -1,5 +1,6 @@
 package com.gdav.bible.bible_references.service;
 
+import com.gdav.bible.bible_references.model.ChapterRef;
 import com.gdav.bible.bible_references.model.ChapterResponse;
 import com.gdav.bible.bible_references.model.SearchResultResponse;
 
@@ -9,13 +10,11 @@ public interface IBibleService {
     /**
      * Devuelve un capítulo (o un versículo puntual) con sus keywords.
      *
-     * @param idBook    id del libro
-     * @param chapter   número de capítulo
-     * @param idVerse   número de versículo opcional; si es {@code null} devuelve el capítulo completo
-     * @param includeLxx si se debe usar la fuente LXX (idBible 2) en lugar de la estándar (idBible 1)
+     * @param ref edición, libro, capítulo y versículo opcional; con {@code idVerse} nulo se
+     *            devuelve el capítulo completo
      * @return capítulo con su lista de versículos (posiblemente vacía)
      */
-    ChapterResponse getChapter(int idBook, int chapter, Integer idVerse, Boolean includeLxx);
+    ChapterResponse getChapter(ChapterRef ref);
 
     /**
      * Busca versículos que contengan la palabra indicada, agrupados por versículo.

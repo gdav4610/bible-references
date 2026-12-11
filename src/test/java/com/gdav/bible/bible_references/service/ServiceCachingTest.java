@@ -1,7 +1,8 @@
 package com.gdav.bible.bible_references.service;
 
-import com.gdav.bible.bible_references.config.VerseCacheCondition;
-import com.gdav.bible.bible_references.config.WordCacheCondition;
+import com.gdav.bible.bible_references.config.CacheConfig;
+import com.gdav.bible.bible_references.model.ChapterRef;
+import com.gdav.bible.bible_references.model.StrongCode;
 import com.gdav.bible.bible_references.repository.CompoundWordRepository;
 import com.gdav.bible.bible_references.repository.SearchRepository;
 import com.gdav.bible.bible_references.repository.SourceWordRepository;
@@ -14,12 +15,15 @@ import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.cache.autoconfigure.CacheAutoConfiguration;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.EnableCaching;
+import org.springframework.cache.caffeine.CaffeineCache;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
 
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -54,8 +58,6 @@ class ServiceCachingTest {
         @Bean SourceWordRepository sourceWordRepository() { return mock(SourceWordRepository.class); }
         @Bean CompoundWordRepository compoundWordRepository() { return mock(CompoundWordRepository.class); }
 
-        @Bean VerseCacheCondition verseCacheCondition() { return new VerseCacheCondition(); }
-        @Bean WordCacheCondition wordCacheCondition() { return new WordCacheCondition(); }
 
         @Bean IBibleService bibleService(VerseRepository v, SearchRepository s) {
             return new BibleService(v, s);
@@ -68,10 +70,10 @@ class ServiceCachingTest {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withInitializer(new ConfigDataApplicationContextInitializer())
-            .withUserConfiguration(Contexto.class)
+            .withUserConfiguration(Contexto.class, CacheConfig.class)
             .withConfiguration(AutoConfigurations.of(CacheAutoConfiguration.class));
 
-    /** Génesis 1 está en la lista de VerseCacheCondition: la segunda llamada no toca el repositorio. */
+    /** Génesis 1 está en la lista de ChapterRef: la segunda llamada no toca el repositorio. */
     @Test
     void capituloDeLaListaSeCacheaTrasLaPrimeraLlamada() {
         runner.run(context -> {
@@ -79,8 +81,8 @@ class ServiceCachingTest {
             when(repo.findAllByIdBookAndChapter(eq(1), eq(1), eq(1), any())).thenReturn(List.of(versiculo()));
 
             IBibleService servicio = context.getBean(IBibleService.class);
-            var primera = servicio.getChapter(1, 1, null, false);
-            var segunda = servicio.getChapter(1, 1, null, false);
+            var primera = servicio.getChapter(ChapterRef.of(1, 1, null, false));
+            var segunda = servicio.getChapter(ChapterRef.of(1, 1, null, false));
 
             assertThat(segunda).isSameAs(primera);
             verify(repo, times(1)).findAllByIdBookAndChapter(eq(1), eq(1), eq(1), any());
@@ -95,8 +97,8 @@ class ServiceCachingTest {
             when(repo.findAllByIdBookAndChapter(eq(1), eq(1), eq(7), any())).thenReturn(List.of(versiculo()));
 
             IBibleService servicio = context.getBean(IBibleService.class);
-            servicio.getChapter(1, 7, null, false);
-            servicio.getChapter(1, 7, null, false);
+            servicio.getChapter(ChapterRef.of(1, 7, null, false));
+            servicio.getChapter(ChapterRef.of(1, 7, null, false));
 
             verify(repo, times(2)).findAllByIdBookAndChapter(eq(1), eq(1), eq(7), any());
         });
@@ -110,8 +112,8 @@ class ServiceCachingTest {
             when(repo.findAllByIdBookAndChapter(eq(1), eq(1), eq(1), any())).thenReturn(List.of(versiculo()));
 
             IBibleService servicio = context.getBean(IBibleService.class);
-            servicio.getChapter(1, 1, null, null);
-            servicio.getChapter(1, 1, null, false);
+            servicio.getChapter(ChapterRef.of(1, 1, null, null));
+            servicio.getChapter(ChapterRef.of(1, 1, null, false));
 
             verify(repo, times(1)).findAllByIdBookAndChapter(eq(1), eq(1), eq(1), any());
         });
@@ -132,8 +134,8 @@ class ServiceCachingTest {
                     .thenReturn(palabra("H430", "jueces"));
 
             IStrongService servicio = context.getBean(IStrongService.class);
-            var conDios = servicio.getStrongDetail("H430", null, "Dios", null);
-            var conJueces = servicio.getStrongDetail("H430", null, "jueces", null);
+            var conDios = servicio.getStrongDetail(StrongCode.of("H430"), null, "Dios", null);
+            var conJueces = servicio.getStrongDetail(StrongCode.of("H430"), null, "jueces", null);
 
             assertThat(conDios.meaning()).isEqualTo("dios");
             assertThat(conJueces.meaning()).isEqualTo("jueces");
@@ -151,12 +153,128 @@ class ServiceCachingTest {
                     .thenReturn(palabra("H430", "genesis"));
 
             IStrongService servicio = context.getBean(IStrongService.class);
-            var sinLibro = servicio.getStrongDetail("H430", null, null, null);
-            var conLibro = servicio.getStrongDetail("H430", null, null, 1);
+            var sinLibro = servicio.getStrongDetail(StrongCode.of("H430"), null, null, null);
+            var conLibro = servicio.getStrongDetail(StrongCode.of("H430"), null, null, 1);
 
             assertThat(sinLibro.meaning()).isEqualTo("todos");
             assertThat(conLibro.meaning()).isEqualTo("genesis");
         });
+    }
+
+    /**
+     * Regresión de la clave concatenada con {@code '_'} (corregida el 2026-12-02): como las
+     * palabras son texto libre, {@code ("a_b", "c")} y {@code ("a", "b_c")} producían la misma
+     * cadena {@code H430_a_b_c_null} y la segunda petición recibía la respuesta de la primera.
+     */
+    @Test
+    void detalleNoConfundePalabrasQueContienenElSeparador() {
+        runner.run(context -> {
+            SourceWordRepository repo = context.getBean(SourceWordRepository.class);
+            when(repo.findByIdWordAndTransliteratedWordWithVerses(eq("H430"), eq("a_b"), eq("c"), anyList(), any()))
+                    .thenReturn(palabra("H430", "primera"));
+            when(repo.findByIdWordAndTransliteratedWordWithVerses(eq("H430"), eq("a"), eq("b_c"), anyList(), any()))
+                    .thenReturn(palabra("H430", "segunda"));
+
+            IStrongService servicio = context.getBean(IStrongService.class);
+            var primera = servicio.getStrongDetail(StrongCode.of("H430"), "a_b", "c", null);
+            var segunda = servicio.getStrongDetail(StrongCode.of("H430"), "a", "b_c", null);
+
+            assertThat(primera.meaning()).isEqualTo("primera");
+            assertThat(segunda.meaning()).isEqualTo("segunda");
+        });
+    }
+
+    /** Un parámetro ausente y la palabra literal {@code "null"} tampoco deben compartir entrada. */
+    @Test
+    void detalleNoConfundeParametroNuloConLaPalabraNull() {
+        runner.run(context -> {
+            SourceWordRepository repo = context.getBean(SourceWordRepository.class);
+            when(repo.findByIdWordAndTransliteratedWordWithVerses(eq("H430"), any(), isNull(), anyList(), any()))
+                    .thenReturn(palabra("H430", "sin filtro"));
+            when(repo.findByIdWordAndTransliteratedWordWithVerses(eq("H430"), any(), eq("null"), anyList(), any()))
+                    .thenReturn(palabra("H430", "literal"));
+
+            IStrongService servicio = context.getBean(IStrongService.class);
+            var sinFiltro = servicio.getStrongDetail(StrongCode.of("H430"), null, null, null);
+            var literal = servicio.getStrongDetail(StrongCode.of("H430"), null, "null", null);
+
+            assertThat(sinFiltro.meaning()).isEqualTo("sin filtro");
+            assertThat(literal.meaning()).isEqualTo("literal");
+        });
+    }
+
+    /** La clave nueva sigue acertando: la misma petición, con otra grafía del código, no repite la consulta. */
+    @Test
+    void detalleSeCacheaParaLaMismaPeticion() {
+        runner.run(context -> {
+            SourceWordRepository repo = context.getBean(SourceWordRepository.class);
+            when(repo.findByIdWordAndTransliteratedWordWithVerses(eq("H430"), eq("elohim"), eq("Dios"), anyList(), eq(1)))
+                    .thenReturn(palabra("H430", "dios"));
+
+            IStrongService servicio = context.getBean(IStrongService.class);
+            var primera = servicio.getStrongDetail(StrongCode.of("H430"), "elohim", "Dios", 1);
+            var segunda = servicio.getStrongDetail(StrongCode.of("h430"), "elohim", "Dios", 1);
+
+            assertThat(segunda).isSameAs(primera);
+            verify(repo, times(1)).findByIdWordAndTransliteratedWordWithVerses(eq("H430"), eq("elohim"), eq("Dios"), anyList(), eq(1));
+        });
+    }
+
+    /**
+     * H430 es popular: la segunda petición, aunque llegue con otra grafía, sale de la caché
+     * {@code strongStats} y no repite ninguna de las consultas del método.
+     */
+    @Test
+    void estadisticasDeCodigoPopularSeCacheanTrasLaPrimeraLlamada() {
+        runner.run(context -> {
+            SourceWordRepository repo = context.getBean(SourceWordRepository.class);
+            when(repo.findById("H430")).thenReturn(Optional.of(palabra("H430", "dios")));
+
+            IStrongService servicio = context.getBean(IStrongService.class);
+            var primera = servicio.getStrongKeywordsGrouped(StrongCode.of("H430"));
+            var segunda = servicio.getStrongKeywordsGrouped(StrongCode.of("h430"));
+
+            assertThat(segunda).isSameAs(primera);
+            verify(repo, times(1)).findById("H430");
+            verify(repo, times(1)).findKeywordCountsByIdWord(eq("H430"), anyList());
+        });
+    }
+
+    /** H7225 no es popular: la condición debe dejarlo fuera de la caché. */
+    @Test
+    void estadisticasDeCodigoNoPopularNoSeCachean() {
+        runner.run(context -> {
+            SourceWordRepository repo = context.getBean(SourceWordRepository.class);
+            when(repo.findById("H7225")).thenReturn(Optional.of(palabra("H7225", "principio")));
+
+            IStrongService servicio = context.getBean(IStrongService.class);
+            servicio.getStrongKeywordsGrouped(StrongCode.of("H7225"));
+            servicio.getStrongKeywordsGrouped(StrongCode.of("H7225"));
+
+            verify(repo, times(2)).findById("H7225");
+        });
+    }
+
+    /**
+     * {@code strongDetails} lleva su propio tope, más bajo que el común: sus respuestas pesan
+     * hasta ~0,7 MB y la condición solo filtra por código, no por las palabras de la petición.
+     * Las otras dos cachés conservan el {@code spec} común de {@code application.yaml}.
+     */
+    @Test
+    void strongDetailsTieneTopePropioYLasDemasElComun() {
+        runner.run(context -> {
+            CacheManager cm = context.getBean(CacheManager.class);
+
+            assertThat(maximo(cm, "strongDetails")).isEqualTo(50);
+            assertThat(maximo(cm, "chapters")).isEqualTo(500);
+            assertThat(maximo(cm, "strongStats")).isEqualTo(500);
+        });
+    }
+
+    private static long maximo(CacheManager cm, String nombre) {
+        CaffeineCache cache = (CaffeineCache) cm.getCache(nombre);
+        assertThat(cache).as("caché %s declarada", nombre).isNotNull();
+        return cache.getNativeCache().policy().eviction().orElseThrow().getMaximum();
     }
 
     private static VerseEntity versiculo() {

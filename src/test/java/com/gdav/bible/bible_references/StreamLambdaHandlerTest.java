@@ -95,7 +95,7 @@ class StreamLambdaHandlerTest {
     @Test
     @DisplayName("un capítulo de la lista de populares viaja con Cache-Control para CloudFront")
     void capituloPopularEsCacheable() throws IOException {
-        // Génesis 1 está en VerseCacheCondition.
+        // Génesis 1 está en la lista de ChapterRef.
         JsonNode respuesta = invocar(evento("GET", "/api/bible/chapter/1/1", "http://localhost:3000"));
 
         assertThat(cabecera(respuesta, "Cache-Control"))

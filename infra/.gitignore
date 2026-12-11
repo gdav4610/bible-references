@@ -1,0 +1,6 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+# Secretos de la función (contraseña de RDS, X-Origin-Verify): nunca al repositorio.
+secretos.auto.tfvars

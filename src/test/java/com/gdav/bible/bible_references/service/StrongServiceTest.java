@@ -5,6 +5,7 @@ import com.gdav.bible.bible_references.model.KeywordBookStats;
 import com.gdav.bible.bible_references.model.KeywordStats;
 import com.gdav.bible.bible_references.model.SourceWordResponse;
 import com.gdav.bible.bible_references.model.SourceWordWithKeywordStatsResponse;
+import com.gdav.bible.bible_references.model.StrongCode;
 import com.gdav.bible.bible_references.repository.CompoundWordRepository;
 import com.gdav.bible.bible_references.repository.KeywordBookCount;
 import com.gdav.bible.bible_references.repository.KeywordWordCount;
@@ -70,7 +71,7 @@ class StrongServiceTest {
         when(compoundWordRepository.findKeywordTranslatedCountsByIdWord(eq(keyUpper), anyList(), anyString()))
                 .thenReturn((List<Object[]>) Arrays.asList(new CompoundWordEntity("t2", "", "", "", "", "", "", "", 0, 0, 0, 0, 0, 0, new ArrayList<KeywordEntity>())));
 */
-        SourceWordWithKeywordStatsResponse res = strongService.getStrongKeywordsGrouped(strongCode);
+        SourceWordWithKeywordStatsResponse res = strongService.getStrongKeywordsGrouped(StrongCode.of(strongCode));
 
         assertNotNull(res);
         assertEquals(keyUpper, res.idWord());
@@ -100,7 +101,7 @@ class StrongServiceTest {
         when(sourceWordRepository.findKeywordCountsByIdWord(eq(keyUpper), anyList())).thenReturn(Arrays.asList());
         when(sourceWordRepository.findKeywordTranslatedCountsByIdWord(eq(keyUpper), anyList())).thenReturn(Arrays.asList());
 */
-        SourceWordResponse resp = strongService.getStrongDetail(strongCode, null, null, null);
+        SourceWordResponse resp = strongService.getStrongDetail(StrongCode.of(strongCode), null, null, null);
         assertNotNull(resp);
         assertEquals(keyUpper, resp.idWord());
     }
@@ -117,8 +118,8 @@ class StrongServiceTest {
         when(compoundWordRepository.findByIdWordAndTransliteratedWordWithVerses(eq("H853 H430"), any(), any(), anyList(), eq(5)))
                 .thenReturn(compound);
 
-        assertEquals("H430", strongService.getStrongDetail("h430", null, null, 5).idWord());
-        assertEquals("H853 H430", strongService.getStrongDetail("h853 h430", null, null, 5).idWord());
+        assertEquals("H430", strongService.getStrongDetail(StrongCode.of("h430"), null, null, 5).idWord());
+        assertEquals("H853 H430", strongService.getStrongDetail(StrongCode.of("h853 h430"), null, null, 5).idWord());
     }
 
     /** Sin filtro de palabra se devuelve todo, y por debajo del tope no se marca como truncado. */
@@ -130,7 +131,7 @@ class StrongServiceTest {
         when(sourceWordRepository.findByIdWordAndTransliteratedWordWithVerses(eq("H430"), isNull(), isNull(), anyList(), isNull()))
                 .thenReturn(entity);
 
-        SourceWordResponse resp = strongService.getStrongDetail("H430", null, null, null);
+        SourceWordResponse resp = strongService.getStrongDetail(StrongCode.of("H430"), null, null, null);
 
         assertEquals(3, resp.keywordsWithVerse().size());
         assertFalse(resp.truncated());
@@ -145,7 +146,7 @@ class StrongServiceTest {
         when(sourceWordRepository.findByIdWordAndTransliteratedWordWithVerses(eq("G3588"), any(), any(), anyList(), any()))
                 .thenReturn(entity);
 
-        SourceWordResponse resp = strongService.getStrongDetail("G3588", null, null, null);
+        SourceWordResponse resp = strongService.getStrongDetail(StrongCode.of("G3588"), null, null, null);
 
         assertEquals(IStrongService.MAX_DETAIL_KEYWORDS, resp.keywordsWithVerse().size());
         assertTrue(resp.truncated());
@@ -168,13 +169,13 @@ class StrongServiceTest {
         when(sourceWordRepository.findByIdWordAndTransliteratedWordWithVerses(eq("H430"), any(), any(), anyList(), eq(40)))
                 .thenReturn(null);
 
-        assertThrows(ResourceNotFoundException.class, () -> strongService.getStrongDetail("H430", null, null, 40));
+        assertThrows(ResourceNotFoundException.class, () -> strongService.getStrongDetail(StrongCode.of("H430"), null, null, 40));
     }
 
     @Test
     void getStrongKeywordsGrouped_notFound_throws() {
         when(compoundWordRepository.findByIdWord(anyString())).thenReturn(null);
-        assertThrows(ResourceNotFoundException.class, () -> strongService.getStrongKeywordsGrouped("A B"));
+        assertThrows(ResourceNotFoundException.class, () -> strongService.getStrongKeywordsGrouped(StrongCode.of("A B")));
     }
 
     @Test
@@ -187,7 +188,7 @@ class StrongServiceTest {
         when(sourceWordRepository.findKeywordCountsByBook(eq(keyUpper), anyList()))
                 .thenReturn(List.of(new KeywordBookCount(5, 10L), new KeywordBookCount(7, 5L)));
 
-        var res = strongService.getStrongKeywordsGrouped("h430");
+        var res = strongService.getStrongKeywordsGrouped(StrongCode.of("h430"));
 
         assertEquals(2, res.keywordBookStats().size());
         assertEquals(new KeywordBookStats(5, "Deuteronomio", 10), res.keywordBookStats().get(0));
@@ -204,7 +205,7 @@ class StrongServiceTest {
         when(compoundWordRepository.findKeywordCountsByBook(eq(keyUpper), anyList()))
                 .thenReturn(List.of(new KeywordBookCount(1, 3L)));
 
-        var res = strongService.getStrongKeywordsGrouped(keyUpper);
+        var res = strongService.getStrongKeywordsGrouped(StrongCode.of(keyUpper));
 
         assertEquals(List.of(new KeywordBookStats(1, "Génesis", 3)), res.keywordBookStats());
     }
@@ -217,7 +218,7 @@ class StrongServiceTest {
         when(sourceWordRepository.findById("H1")).thenReturn(Optional.of(entity));
         when(sourceWordRepository.findKeywordCountsByBook(eq("H1"), anyList())).thenReturn(List.of());
 
-        assertTrue(strongService.getStrongKeywordsGrouped("H1").keywordBookStats().isEmpty());
+        assertTrue(strongService.getStrongKeywordsGrouped(StrongCode.of("H1")).keywordBookStats().isEmpty());
     }
 
     /**
@@ -230,7 +231,7 @@ class StrongServiceTest {
         entity.setIdWord("H854");
         when(sourceWordRepository.findById("H854")).thenReturn(Optional.of(entity));
 
-        var res = strongService.getStrongKeywordsGrouped("H854");
+        var res = strongService.getStrongKeywordsGrouped(StrongCode.of("H854"));
 
         assertEquals("H854", res.idWord());
         assertTrue(res.keywordStats().isEmpty());
@@ -242,7 +243,7 @@ class StrongServiceTest {
     void getStrongKeywordsGrouped_simpleFueraDelLexico_404() {
         when(sourceWordRepository.findById("H99999")).thenReturn(Optional.empty());
 
-        assertThrows(ResourceNotFoundException.class, () -> strongService.getStrongKeywordsGrouped("H99999"));
+        assertThrows(ResourceNotFoundException.class, () -> strongService.getStrongKeywordsGrouped(StrongCode.of("H99999")));
     }
 
     /**
@@ -255,7 +256,7 @@ class StrongServiceTest {
         entity.setIdWord("H430");
         when(sourceWordRepository.findById("H430")).thenReturn(Optional.of(entity));
 
-        assertEquals("H430", strongService.getStrongKeywordsGrouped("H430 ").idWord());
+        assertEquals("H430", strongService.getStrongKeywordsGrouped(StrongCode.of("H430 ")).idWord());
     }
 
     /** Ídem con espacio doble entre las dos mitades: {@code split(" ")[1]} era la cadena vacía. */
@@ -265,7 +266,7 @@ class StrongServiceTest {
         compound.setIdWord("H853 H430");
         when(compoundWordRepository.findByIdWord("H853 H430")).thenReturn(compound);
 
-        assertEquals("H853 H430", strongService.getStrongKeywordsGrouped("H853  H430").idWord());
+        assertEquals("H853 H430", strongService.getStrongKeywordsGrouped(StrongCode.of("H853  H430")).idWord());
         verify(compoundWordRepository).findLikeIdWord("H853", "H430", "H853 H430");
     }
 
@@ -279,24 +280,9 @@ class StrongServiceTest {
         compound.setIdWord("H853 H430");
         when(compoundWordRepository.findByIdWord("H853 H430")).thenReturn(compound);
 
-        strongService.getStrongKeywordsGrouped("h853 h430");
+        strongService.getStrongKeywordsGrouped(StrongCode.of("h853 h430"));
 
         verify(compoundWordRepository).findLikeIdWord("H853", "H430", "H853 H430");
-    }
-
-    /** {@code %} y {@code _} son comodines del {@code LIKE}: no pueden llegar al repositorio. */
-    @Test
-    void getStrongKeywordsGrouped_comodinDeLike_404SinConsultar() {
-        assertThrows(ResourceNotFoundException.class, () -> strongService.getStrongKeywordsGrouped("H%"));
-        assertThrows(ResourceNotFoundException.class, () -> strongService.getStrongKeywordsGrouped("H_ G_"));
-        verifyNoInteractions(sourceWordRepository, compoundWordRepository);
-    }
-
-    /** Tres códigos no son un compuesto: antes se ignoraba el tercero en silencio. */
-    @Test
-    void getStrongKeywordsGrouped_tresCodigos_404SinConsultar() {
-        assertThrows(ResourceNotFoundException.class, () -> strongService.getStrongKeywordsGrouped("H1 H2 H3"));
-        verifyNoInteractions(sourceWordRepository, compoundWordRepository);
     }
 
     @Test
@@ -306,7 +292,7 @@ class StrongServiceTest {
         when(sourceWordRepository.findByIdWordAndTransliteratedWordWithVerses(eq("H430"), any(), any(), anyList(), any()))
                 .thenReturn(entity);
 
-        assertEquals("H430", strongService.getStrongDetail("H430 ", null, null, null).idWord());
+        assertEquals("H430", strongService.getStrongDetail(StrongCode.of("H430 "), null, null, null).idWord());
     }
 
     /** Conteos de una palabra simple: se conservan orden y conteo, y la palabra nula pasa a "". */
@@ -320,7 +306,7 @@ class StrongServiceTest {
         when(sourceWordRepository.findKeywordTranslatedCountsByIdWord(eq("H430"), anyList()))
                 .thenReturn(filas("Dios", 3L));
 
-        var res = strongService.getStrongKeywordsGrouped("H430");
+        var res = strongService.getStrongKeywordsGrouped(StrongCode.of("H430"));
 
         assertEquals(List.of(new KeywordStats("elohim", null, 5), new KeywordStats("", null, 2)), res.keywordStats());
         assertEquals(List.of(new KeywordStats(null, "Dios", 3)), res.keywordStatsTranslated());
@@ -342,7 +328,7 @@ class StrongServiceTest {
         when(sourceWordRepository.findKeywordTranslatedCountsByIdWord(eq("H430"), anyList()))
                 .thenReturn(filas(null, 5L, "Dios", 1L));
 
-        var res = strongService.getStrongKeywordsGrouped("H430");
+        var res = strongService.getStrongKeywordsGrouped(StrongCode.of("H430"));
 
         assertEquals(List.of(new KeywordStats("", null, 5), new KeywordStats("elohim", null, 1)), res.keywordStats());
         assertEquals(List.of(new KeywordStats(null, "", 5), new KeywordStats(null, "Dios", 1)), res.keywordStatsTranslated());
@@ -358,7 +344,7 @@ class StrongServiceTest {
         when(compoundWordRepository.findKeywordTranslatedCountsByIdWord(eq("H853 H430"), anyList()))
                 .thenReturn(filas("a Dios", 2L));
 
-        var res = strongService.getStrongKeywordsGrouped("H853 H430");
+        var res = strongService.getStrongKeywordsGrouped(StrongCode.of("H853 H430"));
 
         assertEquals(List.of(new KeywordStats("", null, 4), new KeywordStats("et-elohim", null, 1)), res.keywordStats());
         assertEquals(List.of(new KeywordStats(null, "a Dios", 2)), res.keywordStatsTranslated());
@@ -371,12 +357,6 @@ class StrongServiceTest {
             rows.add(new KeywordWordCount((String) pares[i], (Long) pares[i + 1]));
         }
         return rows;
-    }
-
-    @Test
-    void getStrongDetail_codigoMalFormado_404SinConsultar() {
-        assertThrows(ResourceNotFoundException.class, () -> strongService.getStrongDetail("H%", null, null, null));
-        verifyNoInteractions(sourceWordRepository, compoundWordRepository);
     }
 
 }

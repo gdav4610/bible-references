@@ -1,5 +1,6 @@
 package com.gdav.bible.bible_references.service;
 
+import com.gdav.bible.bible_references.model.ChapterRef;
 import com.gdav.bible.bible_references.model.Keyword;
 import com.gdav.bible.bible_references.model.SearchResponse;
 import com.gdav.bible.bible_references.model.Verse;
@@ -36,7 +37,7 @@ class BibleServiceTest {
     void getChapter_emptyReturnsEmptyVerses() {
         when(verseRepository.findAllByIdBookAndChapter(eq(1), eq(1), eq(1), any())).thenReturn(Arrays.asList());
 
-        var result = bibleService.getChapter(1,1,null,false);
+        var result = bibleService.getChapter(ChapterRef.of(1, 1, null, false));
         assertNotNull(result);
         assertTrue(result.verses().isEmpty());
     }
@@ -50,7 +51,7 @@ class BibleServiceTest {
         // keywords empty
         when(verseRepository.findAllByIdBookAndChapter(eq(1), eq(1), eq(1), any())).thenReturn(Arrays.asList(v));
 
-        var result = bibleService.getChapter(1,1,null,false);
+        var result = bibleService.getChapter(ChapterRef.of(1, 1, null, false));
         assertNotNull(result);
         List<Verse> verses = result.verses();
         assertEquals(1, verses.size());

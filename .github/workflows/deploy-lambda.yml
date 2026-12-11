@@ -1,0 +1,61 @@
+# Despliegue automático de la Lambda en cada push a main (sustituye a aws-dep.yml, que desplegaba
+# en ECS con claves IAM). Autenticación por OIDC con el rol bible-references-github-deploy
+# (infra/, salida deploy_role_arn). Variables del environment `production` del repositorio:
+#   AWS_REGION=mx-central-1, AWS_DEPLOY_ROLE_ARN, ARTIFACTS_BUCKET
+#
+# Particularidades de este servicio:
+# - Sin función de migración: el esquema cambia con scripts de docs/sql aplicados a mano, ANTES
+#   de hacer push del código que los necesita.
+# - No borra versiones (KEEP_VERSIONS=0): borrar es irreversible y solo se hace a petición.
+# - RDS se apaga de noche: un despliegue entonces falla en el health check sin mover el alias.
+# - Tras desplegar, actualizar docs/non-functional-requirements.md (skill lambda-release-docs).
+name: Deploy Lambda
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: deploy-lambda
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      # Con Docker disponible en el runner, BibleSearchPostgresTest sí se ejecuta.
+      - run: mvn -B verify
+  deploy:
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      # clean obligatorio: sin él puede empaquetarse el JAR de Boot y Lambda no encuentra las clases.
+      - run: mvn -B -q clean package -Plambda -DskipTests
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - run: bash .github/scripts/deploy-lambda.sh
+        env:
+          FUNCTION: bible-references
+          ARTIFACTS_BUCKET: ${{ vars.ARTIFACTS_BUCKET }}
+          JAR: target/bible-references-lambda.jar
+          REVISION: ${{ github.sha }}
+          MIGRATE: "false"
+          KEEP_VERSIONS: "0"

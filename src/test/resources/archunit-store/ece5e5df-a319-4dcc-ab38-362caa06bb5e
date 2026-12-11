@@ -1,0 +1,3 @@
+Field <com.gdav.bible.bible_references.config.CorsConfig.frontendOrigin> is annotated with @Value in (CorsConfig.java:0)
+Field <com.gdav.bible.bible_references.config.OriginValidationFilter.frontendOrigin> is annotated with @Value in (OriginValidationFilter.java:0)
+Field <com.gdav.bible.bible_references.config.OriginVerifyFilter.secret> is annotated with @Value in (OriginVerifyFilter.java:0)

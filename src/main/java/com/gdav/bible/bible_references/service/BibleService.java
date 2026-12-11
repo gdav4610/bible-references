@@ -1,8 +1,9 @@
 package com.gdav.bible.bible_references.service;
 
-import com.gdav.bible.bible_references.config.VerseCacheCondition;
 import com.gdav.bible.bible_references.mapper.KeywordMapper;
 import com.gdav.bible.bible_references.model.BibleBooks;
+import com.gdav.bible.bible_references.model.BibleEdition;
+import com.gdav.bible.bible_references.model.ChapterRef;
 import com.gdav.bible.bible_references.model.ChapterResponse;
 import com.gdav.bible.bible_references.model.Keyword;
 import com.gdav.bible.bible_references.model.SearchResponse;
@@ -48,22 +49,19 @@ public class BibleService implements IBibleService {
      *       clave sigue siendo la misma —los parámetros de la petición—.</li>
      * </ol>
      *
-     * <p>La clave incluye {@code idBible} y no {@code includeLxx} para que {@code null} y
-     * {@code false} —que designan la misma biblia— no ocupen dos entradas.
+     * <p>Clave y condición las da {@link ChapterRef}: el mismo tipo que usa el controlador
+     * para decidir el {@code Cache-Control}, así que memoria y CDN no pueden discrepar.
      */
     @Override
-    @Cacheable(value = "chapters",
-            key = "T(com.gdav.bible.bible_references.config.VerseCacheCondition).idBibleFor(#includeLxx)"
-                    + " + '_' + #idBook + '_' + #chapter + '_' + #idVerse",
-            condition = "@verseCacheCondition.shouldCacheChapter(#idBook, #chapter, #idVerse, #includeLxx)")
+    @Cacheable(value = "chapters", key = "#ref.cacheKey()", condition = "#ref.isCacheable()")
     @Transactional(readOnly = true)
-    public ChapterResponse getChapter(int idBook, int chapter, Integer idVerse, Boolean includeLxx) {
+    public ChapterResponse getChapter(ChapterRef ref) {
+        int idBook = ref.idBook();
+        int chapter = ref.chapter();
         String bookName = BibleBooks.nameOf(idBook);
-        // La traducción includeLXX -> idBible vive en VerseCacheCondition para que el
-        // controlador pueda decidir la cacheabilidad con el mismo criterio, sin duplicarla.
-        int idBible = VerseCacheCondition.idBibleFor(includeLxx);
 
-        List<VerseEntity> versesEntityList = repository.findAllByIdBookAndChapter(idBible, idBook, chapter, idVerse );
+        List<VerseEntity> versesEntityList = repository.findAllByIdBookAndChapter(
+                ref.edition().id(), idBook, chapter, ref.idVerse());
 
         List<Verse> versesList;
         if (versesEntityList == null || versesEntityList.isEmpty()) {
@@ -84,7 +82,7 @@ public class BibleService implements IBibleService {
     @Override
     @Transactional(readOnly = true)
     public SearchResultResponse search(String q, Integer limit) {
-        int idBible = VerseCacheCondition.idBibleFor(null);
+        int idBible = BibleEdition.DEFAULT.id();
         String qq = "\\m" + q;
 
         int tope = limitePedido(limit);
