@@ -455,6 +455,13 @@ Verificado tras aplicar los tres cambios: `/api/bible/chapter/1/1` por CloudFron
 
 ## Nada de esto está en Terraform
 
+> **Corrección 2026-12-11.** Ya no es cierto: el throttling del stage, el Web ACL regional y su
+> asociación, la concurrencia reservada, API Gateway y las alarmas están en `infra/` con state en
+> S3 (ver `infraestructura-como-codigo.md`). Los comandos de reversión de este documento siguen
+> funcionando, pero **un cambio hecho por CLI aparecerá como diferencia en el siguiente
+> `terraform plan`**: cambiar estas capas en `infra/main.tf` y aplicar. Sigue fuera el WAF del
+> borde (CloudFront). Se conserva el texto original:
+
 Ni el Web ACL regional, ni el throttling del stage, ni la concurrencia reservada, ni la propia
 API Gateway. El módulo de `terraform/` no declara API Gateway en absoluto, y el WAF del borde
 solo se referencia por ARN desde `variables.tf:45` para no perder la asociación. Además **el
@@ -476,5 +483,5 @@ adoptarse, cualquier cambio que se haga a mano sobre estas capas debe anotarse a
 | Acotar la regla del borde a `/api/*` | ❌ el *scope-down* exige plan **PRO** |
 | Ventana de evaluación menor de 5 min | ❌ no permitida por el plan, en ninguna de las dos capas |
 | Revisar el umbral de 500 si crece el tráfico | ⏸️ depende de cuánta gente comparte edge |
-| Llevar estas capas a Terraform | ⏸️ bloqueado por la adopción del state |
+| Llevar estas capas a Terraform | ✅ **2026-12-11**, salvo el WAF del borde: `infra/` (ver `infraestructura-como-codigo.md`) |
 | Confirmar el coste real del ACL regional en la factura | ⏸️ próximo ciclo de facturación |

@@ -73,8 +73,8 @@ del proceso, con lo que la función quedaría corrupta sin dar error.
 ## Acceso a la base de datos
 
 `database-2` no tiene IP pública y su grupo de seguridad solo admite tráfico desde dentro de
-la VPC, así que hace falta port forwarding por SSM o un bastion. Y está **parada de 23:10 a
-07:40 (CDMX)** por el apagado nocturno: fuera de esa ventana no hay a qué conectarse.
+la VPC, así que hace falta port forwarding por SSM o un bastion. Y está **parada de 22:00 a
+10:00 (CDMX)** (desde el 2026-12-11; antes de 23:10 a 07:40) por el apagado nocturno: fuera de esa ventana no hay a qué conectarse.
 
 Los pasos 1 y 2 exigen el **usuario maestro**: en RDS solo él puede `CREATE EXTENSION`.
 

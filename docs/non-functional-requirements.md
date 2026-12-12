@@ -33,6 +33,57 @@ lleva una marca:
 
 ---
 
+## Semáforo: comportamiento real frente a lo normal y a los límites
+
+**Revisión del 2026-12-11.** Ventana **normal**: 2026-11-05 00:00 → 2026-12-05 00:00 UTC (30 días).
+Ventana **actual**: 2026-12-05 00:00 → 2026-12-12 00:00 UTC (7 días). Las métricas que salen del
+access log del stage solo cubren 14 días (retención): su «normal» son los 7 días anteriores.
+
+**Cómo se pone el color**, en cada fila, con dos comparaciones; manda la peor:
+
+| | 🟢 | 🟡 | 🔴 |
+|---|---|---|---|
+| **Frente al límite** (pico actual ÷ límite) | < 50 % | 50–80 % | ≥ 80 %, o el límite ya rechazó tráfico legítimo |
+| **Frente a lo normal** | Dentro del rango normal | Fuera del rango normal, en la dirección mala | Fuera, y además cruza un umbral de §14 |
+
+⚪ = muestra insuficiente (menos de 50 peticiones en la ventana para un percentil): no se colorea.
+
+| Señal | Normal | Actual | Límite | Uso | Estado | Reacción | |
+|---|---|---|---|---|---|---|---|
+| Tráfico pico | 13 peticiones/min (0,22 rps) | 3/min (0,05 rps) | 10 rps del stage | 0,5 % | 🟢 | — | ✔ |
+| Bloqueos del WAF de CloudFront (`RateLimitPorIP`) | 3 días con bloqueos (22–463/día) | 1 | 150 / 5 min por IP | — | 🟢 | Si aparecen a diario: averiguar si son usuarios (sin logs del CDN no se distingue) | ✔ |
+| Concurrencia máxima | 2 | 1 | 12 reservada | 8 % | 🟢 | — | ✔ |
+| Throttles y errores de la Lambda | 0 | 0 | — | — | 🟢 | — | ✔ |
+| Latencia del backend p95 (`IntegrationLatency`) | **3.560 ms** (n = 480) | 1.898 ms (n = 36) | ▷ 2,5 s (NFR-08) | — | ⚪ | La normal ya supera el umbral: ver NFR-08 | ✔ |
+| Latencia máxima | 7.560 ms | 3.020 ms | 29 s (integración de API Gateway) | 10 % | 🟢 | — | ✔ |
+| Duración máxima de la función | 6.737 ms | 3.013 ms | 30 s (timeout) | 10 % | 🟢 | — | ✔ |
+| 5xx en API Gateway | 0–3 al día | 0 | — | — | 🟢 | — | ✔ |
+| Tamaño de respuesta máximo | 855 KB | 63 KB | 6 MB (invocación síncrona) | 1 % | 🟢 | — | ✔ |
+| Conexiones a RDS | 7 | 2 | 36 (12 entornos × pool de 3) | 6 % | 🟢 | — | ✔ |
+| CPU de RDS | media 4 %, máx diario 55 % | media 4 %, máx 51 % | Créditos de `db.t4g.micro` | Sin cobro de excedente | 🟢 | El saldo vuelve a 0 en cada arranque: es normal | ✔ |
+| Swap de RDS | 4–19 MB al día; **un episodio de 177 MB** (2026-11-22 16:00 CDMX) | máx 10 MB | Memoria de 1 GiB: ~160 MB disponibles es su estado normal | — | 🟡 | Vigilar: si el swap supera 50 MB, mirar Performance Insights **antes de 7 días** (su retención) | ✔ |
+| Almacenamiento de RDS | 18,3 GB libres | 18,3 GB libres | 20 GB | 9 % | 🟢 | — | ✔ |
+| Coste mensual | sep 20,21 · oct 20,49 · nov 20,57 USD | dic, día 11: 7,10 USD; previsión del presupuesto 18,95 USD | 25 USD (NFR-07, desde el 2026-12-11) | **82 %** | 🔴 | Umbral elegido sobre lo real: estará 🔴 mientras el gasto no baje de 20 USD. Un salto se ve en la alarma (25 USD) y en el aviso del presupuesto (80 % = 20 USD real). Recortar: RDS ~13 USD/mes, WAF regional ~6,8 | ✔ |
+
+**El episodio de swap del 2026-11-22**, investigado el 2026-12-11: en la misma franja de 15 min
+las conexiones a RDS pasaron de 1–2 a **5** y las lecturas de disco se multiplicaron por 5, con
+11 peticiones a la API y sin ninguna escritura en CloudTrail (ni despliegue ni cambio en RDS);
+la copia empieza a las 16:32, después. Encaja con varios entornos de la Lambda vivos a la vez
+y alguna lectura grande, pero **la causa no se puede confirmar**: el access log retiene 14 días
+y los logs de la función se recortaron a 14 días el 2026-12-11, lo que borró los de esa fecha.
+Performance Insights (7 días) muestra la base casi ociosa: la carga de la aplicación es
+despreciable frente a la monitorización interna de RDS.
+
+> **Corrección del 2026-12-11.** La primera versión de este semáforo marcaba 🔴 la memoria por
+> estar al 84 % de uso. Ese 84 % es el estado normal de Postgres en un `db.t4g.micro`, no un
+> riesgo: la regla saldría roja siempre. La señal útil es el swap.
+
+**Resumen:** 🔴 coste (umbral de 25 USD fijado sobre lo real); 🟡 swap de RDS; ⚪ latencia, con la normal ya por encima de su umbral;
+el resto 🟢, con mucho margen. Lo cerca que está cada límite no depende del tráfico (que es
+mínimo), sino de la instancia de RDS y del presupuesto.
+
+---
+
 ## 1. Identificación
 
 | Campo | Valor | |
@@ -91,6 +142,7 @@ calentamiento. Cualquier percentil que no separe esas tres poblaciones mide otra
 | Percentiles seguidos | `p50/p90/p95/p99` de `Latency`, `IntegrationLatency` y `Duration`. Desde el 2026-09-01, también **por endpoint** vía el access log del stage | ✔ |
 | Qué cuenta como error | 5xx y 504 por integración; los 403 de los filtros de origen **no** | ▷ |
 | Peticiones excluidas | `bible-keep-warm` (invoca el alias directamente, no pasa por API Gateway) | ✔ |
+| Ventanas excluidas | Pruebas de carga contra producción: **2026-12-12 01:47 → 01:53 UTC** | ✔ |
 | Fuente de verdad | CloudWatch: `Count`, `4XXError`, `5XXError`, `Latency` e `IntegrationLatency` del stage; `Duration`, `Invocations`, `Errors` y `Throttles` de la función; Logs Insights para el desglose por ruta | ✔ |
 
 **Restricción de fondo:** los logs de acceso de **CloudFront** siguen bloqueados por el plan
@@ -148,6 +200,9 @@ está identificada: ampliar la ventana de `bible-keep-warm` de 09:00–21:55 a 0
 cubrir toda la franja en que RDS está arriba. No lo elimina —el entorno también se recicla
 dentro de la ventana caliente— pero recorta las dos franjas de 2 h 35 min en que hoy **toda**
 petición paga restauración.
+
+> **Hecho el 2026-12-11**, por otro camino: en vez de ampliar el calentamiento se acortó la
+> ventana de RDS a **10:00–22:00**, y `bible-keep-warm` la cubre entera (10:00–21:55).
 
 ### 3.4 Reparto por estado
 
@@ -217,6 +272,7 @@ log de la aplicación— ya no hace falta.
 del borde bloquea antes con 403. Es deliberado: cada rechazo que ocurre **después** de invocar
 la Lambda se factura igual que una petición legítima.
 
+
 ---
 
 ## 5. Disponibilidad
@@ -225,9 +281,9 @@ la Lambda se factura igual que una petición legítima.
 
 | Campo | Valor | |
 |---|---|---|
-| Horario comprometido | **07:40–23:10 (America/Mexico_City)**, todos los días | ✔ |
+| Horario comprometido | **10:00–22:00 (America/Mexico_City)**, todos los días, desde el 2026-12-11 (antes 07:40–23:10) | ✔ |
 | Fuera de esa franja | RDS **parada a propósito** (`bible-rds-stop` / `bible-rds-start`) | ✔ |
-| Disponibilidad bruta 24×7 equivalente | **~64,6 %** (15 h 30 min de 24 h) | ✔ (derivado) |
+| Disponibilidad bruta 24×7 equivalente | **50 %** (12 h de 24 h; antes ~64,6 %) | ✔ (derivado) |
 | ¿La parada cuenta como indisponibilidad? | **No.** Es una decisión de coste, no una avería | ✔ |
 
 > Este es el ejemplo de por qué la ventana se define antes que el porcentaje: sin acotarla,
@@ -250,20 +306,20 @@ la Lambda se factura igual que una petición legítima.
 | Caída de una zona | **Caída del servicio.** RDS es Single-AZ | ✔ |
 | RDS no alcanzable | 500 en ~5 s: `connection-timeout` de Hikari a 5 s y `connectTimeout` de pgjdbc a 2 s, puestos precisamente para no colgarse 30 s | ✔ |
 | Petición fuera de la ventana | 500 rápido, no 504 tras medio minuto | ✔ |
-| Despliegue defectuoso | `update-alias` de `live` a la **25** (o la 24); sirve la 26 desde el 2026-12-02; 13–23 borradas | ✔ |
+| Despliegue defectuoso | `update-alias` de `live` a la **26** (o la 25, la 24); sirve la 27 desde el 2026-12-11; 13–23 borradas. El workflow ya lo hace solo si su health check falla por el alias | ✔ |
 | Pérdida de la función | Reconstrucción manual: **no hay infraestructura como código con estado adoptado** | ✔ |
 
 ---
 
 ## 6. Presupuesto de error
 
-Ventana de servicio: 15 h 30 min/día × 30 días = **27.900 min/mes**.
+Ventana de servicio: 12 h/día × 30 días = **21.600 min/mes** (desde el 2026-12-11; antes 27.900).
 
 | SLO | Presupuesto mensual dentro de la ventana |
 |---|---|
-| 99,0 % ▷ | 279 min (4 h 39 min) |
-| 99,5 % | 139 min (2 h 19 min) |
-| 99,9 % | 28 min |
+| 99,0 % ▷ | 216 min (3 h 36 min) |
+| 99,5 % | 108 min (1 h 48 min) |
+| 99,9 % | 22 min |
 
 | Campo | Valor | |
 |---|---|---|
@@ -377,8 +433,8 @@ Shield Standard activo y gratuito con CloudFront (L3/L4). Shield Advanced **no**
 
 | Secreto | Dónde | Última rotación | |
 |---|---|---|---|
-| `X-Origin-Verify` | Configuración de CloudFront (sin copia local) | 2026-08-23 | ✔ |
-| Contraseña de RDS | Variable de entorno de la función | **Nunca rotada** — pendiente desde que el puerto 5432 estuvo abierto a internet | ✔ |
+| `X-Origin-Verify` | Configuración de CloudFront y variable de entorno de la función; **desde el 2026-12-11, también en `infra/secretos.auto.tfvars` (ignorado por git) y en el state de Terraform en S3** | 2026-08-23 | ✔ |
+| Contraseña de RDS | Variable de entorno de la función; **desde el 2026-12-11, también en `infra/secretos.auto.tfvars` y en el state en S3** | **Nunca rotada** — pendiente desde que el puerto 5432 estuvo abierto a internet | ✔ |
 
 ### 9.6 Cumplimiento
 
@@ -390,7 +446,7 @@ Sin requisitos aplicables: no se tratan datos personales ni regulados. ✔
 
 | Señal | Existe | Retención | Atribución | |
 |---|---|---|---|---|
-| Logs de aplicación | Sí | **Sin configurar: para siempre** (3,6 MB hoy) | Solo de lo que llega a ejecutarse | ✔ |
+| Logs de aplicación | Sí | **14 días** desde el 2026-12-11 (antes, para siempre) | Solo de lo que llega a ejecutarse | ✔ |
 | Logs de acceso del CDN | **No** | — | — | ✔ (bloqueado por el plan) |
 | Métricas del stage y la función | Sí | Estándar de CloudWatch | No | ✔ |
 | Latencia agregada (stage y función) | **Sí** | Estándar de CloudWatch | No | ✔ |
@@ -403,7 +459,7 @@ Sin requisitos aplicables: no se tratan datos personales ni regulados. ✔
 | `bible-references-api-5xx` | `5XXError` ≥ 1 en 5 min | SNS `bible-references-alarms`, correo **confirmado** | ✔ nueva |
 | `bible-references-api-latencia-alta` | `IntegrationLatency` **p95** > 3 s en 2 ventanas de 15 min | SNS | ✔ nueva |
 | `bible-references-api-count-alto` | `Count` > **1.000** / 5 min | SNS | ✔ umbral subido desde 150 |
-| `Alarma` (facturación, us-east-1) | `EstimatedCharges` > 12 USD | — | ✔ |
+| `Alarma` (facturación, us-east-1) | `EstimatedCharges` ≥ 25 USD (12 USD hasta el 2026-12-11) | — | ✔ |
 
 > **Por qué se subió el umbral de volumen.** Con el 89 % del tráfico siendo 4xx de escáneres,
 > 150 peticiones en 5 minutos era un umbral que disparaba con bots y no con un problema: medía
@@ -418,6 +474,11 @@ Sin requisitos aplicables: no se tratan datos personales ni regulados. ✔
 **Coste:** la alarma de facturación siguió en `OK` al cerrar agosto, así que el mes terminó por
 **debajo de 12 USD** — frente a los 86,45 USD de julio. ✔
 
+> **Corrección del 2026-12-11.** Falso: agosto cerró en **45,01 USD** (`EstimatedCharges`, aún con
+> ECS), y septiembre a noviembre en ~20,5. La alarma estaba en `OK` porque `EstimatedCharges`
+> vuelve a 0 el día 1 de cada mes: mirar su estado después del cierre no dice nada del mes
+> cerrado. El dato fiable es el máximo de `EstimatedCharges` dentro del mes.
+
 ---
 
 ## 11. Restricciones de arquitectura
@@ -428,7 +489,7 @@ Sin requisitos aplicables: no se tratan datos personales ni regulados. ✔
 |---|---|---|---|
 | Región | `mx-central-1` | Sin Function URLs ni HTTP API: obliga a REST API y payload v1 | ✔ |
 | Plan de CloudFront | Gratuito | **Sin logs de acceso**, por las dos vías | ✔ |
-| Presupuesto | Alarma a 12 USD/mes | Condiciona el apagado nocturno y el tamaño de RDS | ✔ |
+| Presupuesto | Alarma a 25 USD/mes y presupuesto `one dollar` de 25 USD con aviso al 80 % (hasta el 2026-12-11: 12 y 15 USD) | Condiciona el apagado nocturno y el tamaño de RDS | ✔ |
 | DNS | Gestionado **fuera de AWS** | No hay hosted zone en Route 53 | ✔ |
 
 ### 11.2 Límites duros de la plataforma
@@ -457,11 +518,11 @@ Sin requisitos aplicables: no se tratan datos personales ni regulados. ✔
 |---|---|---|---|
 | Personas operando | 1 | Cualquier diseño que exija guardia es inviable | ✔ |
 | Guardia | Ninguna | Una caída nocturna se descubre por la mañana | ✔ |
-| Despliegue | **Manual**, desde el portátil | El pipeline de GitHub Actions despliega a ECS, que tiene `desiredCount 0`: no actualiza producción | ✔ |
-| Vuelta atrás | `update-alias` de `live` a la **25** (o la 24) | Inmediata (sirve la 26 desde el 2026-12-02; 13–23 borradas, las últimas el 2026-11-26) | ✔ |
-| Infraestructura como código | Terraform **sin estado adoptado** | Hoy es la vía de reconstrucción, no el seguro | ✔ |
+| Despliegue | **GitHub Actions** (`deploy-lambda.yml`) en cada push a `main`, desde el 2026-12-11; hasta la 26, a mano desde el portátil | Publica, prueba con el health check y mueve `live`; si la prueba por el alias falla, vuelve a la anterior. Primera publicación: la 27 | ✔ |
+| Vuelta atrás | `update-alias` de `live` a la **26** (o la 25, la 24) | Inmediata (sirve la 27 desde el 2026-12-11; 13–23 borradas, las últimas el 2026-11-26). No deja diferencias en Terraform | ✔ |
+| Infraestructura como código | Terraform **con state en S3** desde el 2026-12-11 para la función, API Gateway, WAF regional y alarmas (`infra/`), y lo común de la cuenta (`aws-platform/`) | `terraform plan` sin cambios verificado el 2026-12-11. RDS, red, CloudFront y schedules siguen fuera | ✔ |
 | Migraciones de esquema | **Ninguna herramienta.** `ddl-auto: none`, sin Flyway | Los cambios se aplican a mano, en orden, desde `docs/sql/` | ✔ |
-| Código en producción | **No versionado**: se construye del árbol local | Un accidente en la carpeta y no hay forma de reconstruirlo | ✔ |
+| Código en producción | **Versionado** desde el 2026-12-11: la 27 se construyó en GitHub Actions desde el commit `4d6e2c1` (descripción de la versión) | Hasta la 26 se construía del árbol local | ✔ |
 
 ### 11.5 Dependencias externas
 
@@ -481,7 +542,7 @@ Sin requisitos aplicables: no se tratan datos personales ni regulados. ✔
 | Coste | Disponibilidad 24×7 | Sin usuarios de noche | 2026-08-13 | Aparecen usuarios en otra franja |
 | Coste | Observabilidad (logs del CDN) | El plan gratuito no los permite | — | Hace falta atribuir tráfico |
 | Coste | Resiliencia multi-AZ | Single-AZ en `db.t4g.micro` | — | El servicio deja de ser prescindible unas horas |
-| Simplicidad | Despliegue reproducible | Publicación manual, sin IaC con estado | — | **Ya conviene revisarlo** |
+| Simplicidad | Despliegue reproducible | Publicación manual, sin IaC con estado | — | **Resuelto el 2026-12-11**: IaC con state y despliegue desde GitHub Actions |
 | Latencia en frío | Coste de calentamiento | Ventana de *keep-warm* más corta que la de RDS | — | Molesten los 3 s en las franjas de borde |
 
 ---
@@ -490,16 +551,15 @@ Sin requisitos aplicables: no se tratan datos personales ni regulados. ✔
 
 | Supuesto | Si es falso | Cómo se comprobaría |
 |---|---|---|
-| No hay usuarios entre 23:10 y 07:40 | Se les está negando el servicio sin saberlo | Requiere logs de acceso: hoy no se puede |
+| No hay usuarios entre 22:00 y 10:00 | Se les está negando el servicio sin saberlo | Requiere logs de acceso: hoy no se puede |
 | El tráfico está muy por debajo de los límites | Los rechazos serían invisibles | `Throttles` y `4XXError` del stage |
 | El texto bíblico no cambia | El TTL de 24 h sería excesivo | — |
 
 | Riesgo | Impacto | Mitigación |
 |---|---|---|
-| **El código de producción solo existe en el portátil** | Pérdida total de la capacidad de reconstruir | Ninguna hoy |
-| Terraform sin estado adoptado | Reconstrucción manual desde documentación | Los runbooks |
+| **El código de producción solo existe en el portátil** | Pérdida total de la capacidad de reconstruir | **Resuelto el 2026-12-11**: la 27 sale del commit `4d6e2c1`, construida por GitHub Actions |
+| Terraform sin estado adoptado | Reconstrucción manual desde documentación | **Mitigado el 2026-12-11** para el camino de la Lambda (`infra/`); RDS, red y CloudFront siguen dependiendo de los runbooks |
 | Contraseña de RDS sin rotar | Credencial posiblemente expuesta en el pasado | Ninguna hoy |
-| Logs de la Lambda sin retención | Crecen sin límite | Ninguna hoy |
 | Sin restauración probada | El RPO de 7 días es una suposición | Ninguna hoy |
 
 ---
@@ -513,9 +573,9 @@ Sin requisitos aplicables: no se tratan datos personales ni regulados. ✔
 | NFR-03 | La búsqueda usa índice | `Bitmap Index Scan` | `docs/sql/03-explain.sql` | ✔ Cumple (2026-09-01) |
 | NFR-04 | El origen no es alcanzable sin el secreto del borde | 403 | Petición directa a la URL de ejecución | ✔ Cumple |
 | NFR-05 | La base de datos no es alcanzable desde internet | Sin IP pública | `describe-db-instances` | ✔ Cumple |
-| NFR-06 | Existe versión anterior para vuelta atrás | ≥ 1 | `list-versions-by-function` | ✔ Cumple desde el 2026-12-02: existen la 24 y la 25 (sirve la 26) |
-| NFR-07 | Coste mensual bajo el umbral | < 12 USD | Alarma de facturación | ✔ Cumple (agosto) |
-| NFR-08 | Latencia p95 del backend | ▷ 2,5 s | `IntegrationLatency`: **2.467 ms** | ✔ Cumple (umbral fijado sobre lo real) |
+| NFR-06 | Existe versión anterior para vuelta atrás | ≥ 1 | `list-versions-by-function` | ✔ Cumple desde el 2026-12-02: existen la 24, la 25 y la 26 (sirve la 27, 2026-12-11) |
+| NFR-07 | Coste mensual bajo el umbral | < 25 USD (12 USD hasta el 2026-12-11) | Alarma de facturación y presupuesto | ✔ Cumple: 20,21 / 20,49 / 20,57 USD (sep–nov); previsión de diciembre 18,95 USD. Con el umbral anterior de 12 USD **incumplía desde septiembre**; corrección: «Cumple (agosto)» era falso, agosto fueron 45,01 USD (aún con ECS) |
+| NFR-08 | Latencia p95 del backend | ▷ 2,5 s | `IntegrationLatency`: **2.467 ms** (2026-09-01); **3.560 ms** (2026-11-05 → 12-05, n = 480) | ✖ Incumple en la última ventana completa |
 | NFR-08b | Latencia p95 **por endpoint** | ▷ Por definir | Access log del stage, desde el 2026-09-01 | ✔ Instrumentado; falta acordar umbral |
 | NFR-09 | Disponibilidad dentro de la ventana | ▷ Por definir | `Count` − `5XXError` | ✖ Sin panel |
 | NFR-10 | Copia restaurable | Restauración probada | Restauración a instancia temporal | ✖ Nunca probada |
@@ -542,4 +602,9 @@ Sin requisitos aplicables: no se tratan datos personales ni regulados. ✔
 | 2026-12-02 | Vuelta atrás y NFR-06 apuntan a la 24 (sirve la 25); NFR-06 vuelve a cumplir. §7: CloudFront no cachea `/api/*` | Publicada la 25: refactor de caché (`ChapterRef`, `BibleEdition`, `StrongCode.isPopular()` en lugar de `VerseCacheCondition`/`WordCacheCondition`), sin cambio funcional. Al verificarla, `get-distribution-config` mostró `Managed-CachingDisabled` en `/api/*` y peticiones repetidas salen `Miss`: la fila de CloudFront y el párrafo de `no-store` describían una caché que no existe (corregidos también en `CLAUDE.md`). Solo se tocaron esas filas y ese párrafo |
 | 2026-12-02 | §7: la clave de `strongDetails` pasa de cadena concatenada con `_` a lista SpEL | Con texto libre, `("a_b","c")` y `("a","b_c")` colisionaban, y un parámetro ausente se confundía con la palabra `"null"`; tres tests nuevos en `ServiceCachingTest`. Publicado en la **26** (2026-12-02). Solo se tocó esa fila |
 | 2026-12-02 | Vuelta atrás y NFR-06 apuntan a la 25 (sirve la 26) | Publicada la 26: clave de `strongDetails` como lista (sin colisiones) y tests de acierto de `strongStats`. Solo se tocaron esas filas |
-| 2026-12-02 | §7: `strongDetails` pasa a `maximumSize=50` propio | Hallazgo bajo del `/nfr-review`: combinaciones reales de palabras de los códigos populares podían llenar las 500 entradas comunes (~0,7 MB cada una) y desalojar los detalles populares. Test en `ServiceCachingTest`. **No publicado aún.** Solo se tocaron esa línea y esta fila |
+| 2026-12-02 | §7: `strongDetails` pasa a `maximumSize=50` propio | Hallazgo bajo del `/nfr-review`: combinaciones reales de palabras de los códigos populares podían llenar las 500 entradas comunes (~0,7 MB cada una) y desalojar los detalles populares. Test en `ServiceCachingTest`. Publicado en la **27** (2026-12-11). Solo se tocaron esa línea y esta fila |
+| 2026-12-11 | §9.5 dónde viven los secretos; §10 retención de logs de la función; §11.4 despliegue e IaC; §12 fila de despliegue reproducible; §13 riesgos de Terraform y de retención | Infraestructura de la Lambda adoptada en Terraform con state en S3, y despliegue desde GitHub Actions (`wiki/infraestructura-como-codigo.md`). Verificado ese día con `terraform plan` sin cambios y peticiones a producción. Solo se tocaron esas filas |
+| 2026-12-11 | §5.3, §11.4 (vuelta atrás, código en producción) y NFR-06 apuntan a la 26 (sirve la 27); §13 riesgo del código en el portátil resuelto | Publicada la **27**, la primera desde GitHub Actions (commit `4d6e2c1`): tope propio `maximumSize=50` de `strongDetails`. El workflow pasó el health check y movió `live` a las 14:20 (CDMX); verificado con `get-alias` y peticiones por CloudFront en 200. No se borró ninguna versión. Solo se tocaron esas filas |
+| 2026-12-11 | Semáforo nuevo antes de §1; §2 ventana excluida; NFR-07 y NFR-08 pasan a incumplir | Revisión del comportamiento real frente a lo normal y a los límites. NFR-07 estaba mal desde agosto. La fila de memoria se corrigió a swap tras investigar el episodio del 2026-11-22. Solo se tocaron esas filas |
+| 2026-12-11 | NFR-07, §11 y semáforo: umbral de coste de 12 a 25 USD; alarma `Alarma` y presupuesto `one dollar` cambiados en AWS | El gasto real es ~20,5 USD/mes desde septiembre (RDS ~13, WAF regional ~6,8). Decisión del usuario. Solo se tocaron esas filas |
+| 2026-12-11 | §3.3, §5.1, §6 y §13: ventana de servicio de 07:40–23:10 a **10:00–22:00**; presupuesto de error recalculado | Recorte de coste de RDS (~2,4 USD/mes). Solo se tocaron esas filas |

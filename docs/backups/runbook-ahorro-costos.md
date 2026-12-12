@@ -216,6 +216,9 @@ aws elbv2 describe-target-health --target-group-arn <bible-tg>   # esperado: hea
 
 ## 3 · Fargate sobre ARM64 (Graviton) ⏸️ SIN APLICAR
 
+> **Nota 2026-12-11.** El `Dockerfile` y `aws-dep.yml` que cita esta sección ya no existen: la
+> aplicación corre en Lambda como JAR. Se conserva como registro de la decisión.
+
 > **Descartado el 2026-08-13, tras ver las cifras reales.** Con Fargate Spot ya aplicado,
 > el ahorro adicional cae de ~4 a **~1,44 USD/mes**: el 20% de Graviton se calcula sobre
 > una base que Spot ya descontó un 70%. Diecisiete dólares al año no compensan meter QEMU

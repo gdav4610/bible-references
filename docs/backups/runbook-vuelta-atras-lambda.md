@@ -162,6 +162,10 @@ módulo de `terraform/` ya declara todo el camino actual, pero sin state adoptad
 reconstruir nada; es documentación ejecutable, no una vía de recuperación. Con el state
 adoptado, la reconstrucción pasa a ser un `terraform apply`.
 
+> **Nota 2026-12-11.** El state se adoptó, pero para el camino de la **Lambda** (`infra/`), no para
+> `terraform/`: este sigue sin state y describe ECS y el ALB. Volver a ECS sigue siendo una
+> reconstrucción manual. Ver `wiki/infraestructura-como-codigo.md`.
+
 ## Criterios para cerrar el periodo de prueba
 
 Mantener ambas arquitecturas cuesta ~31 USD/mes, que es exactamente lo que la migración

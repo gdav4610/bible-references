@@ -16,7 +16,7 @@ info:
     rellenada por defecto en cada petición de esta especificación con el valor válido
     `https://escrituraclave.com`.
 
-    **2. La API no funciona de 23:10 a 07:40 (hora de Ciudad de México).** La base de datos se
+    **2. La API no funciona de 22:00 a 10:00 (hora de Ciudad de México).** La base de datos se
     apaga por la noche para ahorrar costes; es una decisión deliberada, no una avería. En esa
     franja las peticiones devuelven `500`.
 
@@ -368,8 +368,8 @@ components:
 
     ServerError:
       description: |
-        Error interno. La causa más habitual no es un fallo del código: **entre las 23:10 y
-        las 07:40 (hora de Ciudad de México) la base de datos está apagada** y todas las
+        Error interno. La causa más habitual no es un fallo del código: **entre las 22:00 y
+        las 10:00 (hora de Ciudad de México) la base de datos está apagada** y todas las
         peticiones fallan.
       content:
         application/json:

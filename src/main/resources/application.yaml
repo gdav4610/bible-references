@@ -30,7 +30,8 @@ spring:
       # así que es seguro tenerlo activo en todos los entornos.
       allow-pool-suspension: true
       # Fallar rápido cuando la base de datos no está: el defecto son 30 s, y con la
-      # parada nocturna de RDS (23:10-07:40 CDMX) eso se traduce en que la petición se
+      # parada nocturna de RDS (22:00-10:00 CDMX desde el 2026-12-11; antes 23:10-07:40)
+      # eso se traduce en que la petición se
       # cuelga hasta que expira la integración de API Gateway y el visitante recibe un
       # 504 tras medio minuto de espera. Observado en vivo el 2026-08-14 a las 23:16.
       #

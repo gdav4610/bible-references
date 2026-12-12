@@ -887,6 +887,10 @@ aws scheduler delete-schedule --name bible-keep-warm
 
 ### La franja está atada al apagado nocturno de la base de datos
 
+> **Nota 2026-12-11.** Los horarios de esta sección son los de agosto. Desde el 2026-12-11 RDS
+> arranca a las **10:00** y para a las **22:00**, y `bible-keep-warm` corre de 10:00 a 21:55:
+> cubre toda la ventana. Estado vigente en `aws-architecture.md`, *Programación*.
+
 El ping **no puede correr 24/7**: entre las 23:10 y las 07:40 la instancia de RDS está parada.
 Un ping en esa franja mantendría caliente un entorno **sin base de datos**, que es peor que no
 tener ninguno.
@@ -1088,6 +1092,9 @@ reanima el pool de Hikari. Además, si la invocación hubiera fallado de verdad,
 > es la misma trampa que el `apigatewayv2 get-apis` que respondía sin error.
 
 #### La ventana es más estrecha de lo que la base de datos permite
+
+> **Hecho el 2026-12-11**, al revés de lo que proponía esta sección: en vez de ampliar el ping se
+> acortó RDS a **10:00–22:00**, y el ping (10:00–21:55) cubre toda la franja con la base arriba.
 
 Al margen del fallo anterior, la franja elegida deja fuera horas en las que la API sí funciona:
 
@@ -1479,6 +1486,8 @@ frontend en **200**.
 **Ninguno de los dos está en Terraform** —API Gateway no aparece en el módulo y el state sigue
 sin adoptarse—, así que este apartado es la única constancia del cambio.
 
+> **Hecho el 2026-12-11.** Ambos están en `infra/` con state en S3 (`infraestructura-como-codigo.md`).
+
 ### La regla del WAF ha disparado dos veces
 
 Consultado el 2026-08-25, métrica `BlockedRequests` con dimensiones `WebACL` + `Rule` (**sin**
@@ -1835,9 +1844,9 @@ Ninguno depende de Lambda; todos son independientes de esta migración:
 | — | Cabeceras de caché en `StrongController` | ✅ **desplegado en la versión 9**, verificado en producción |
 | — | `/api/strongs/{code}/details` devuelve 404 para todo | ⏸️ **preexistente** (también en la 8), no es regresión |
 | — | Ping de mantenimiento cada 5 min | ✅ **activo y verificado en caliente el 2026-08-15**; estuvo 12 h sin dispararse por haberse creado fuera de su ventana |
-| — | Ampliar la ventana del ping a 08:00–22:55 | ⏸️ hoy quedan **5 h 30 min** con RDS arriba y sin entorno caliente; el coste extra cabe en el *free tier* |
+| — | Ampliar la ventana del ping a 08:00–22:55 | ✅ Superado el 2026-12-11: la ventana de RDS pasó a 10:00–22:00 y el ping la cubre. Antes: ⏸️ hoy quedan **5 h 30 min** con RDS arriba y sin entorno caliente; el coste extra cabe en el *free tier* |
 | — | `bible-ecs-start` está DESACTIVADO | ⏸️ **ECS se para cada noche y no vuelve**; el runbook dice lo contrario |
-| — | La API no funciona de 23:10 a 07:40 (RDS parada) | ⏸️ decisión de coste ya tomada, pero no estaba escrita |
+| — | La API no funciona de 23:10 a 07:40 (RDS parada) — desde el 2026-12-11, de 22:00 a 10:00 | ⏸️ decisión de coste ya tomada, pero no estaba escrita |
 | — | `/actuator/health` da 503 en Lambda y 200 en ECS | ✅ **era `diskSpace` midiendo `/var/task`**; corregido a `/tmp` en la **versión 12**, confirmado invocándola directamente |
 | — | Regla *rate-based* en el WAF | ✅ **`RateLimitPorIP`, 150/IP cada 5 min (30/min), Block** |
 | — | Throttling de stage en API Gateway | ✅ **aplicado el 2026-08-25**: 10 rps, ráfaga 20, alcance `*/*`. Antes `methodSettings: {}` |
@@ -1849,7 +1858,7 @@ Ninguno depende de Lambda; todos son independientes de esta migración:
 | — | Verificar el camino feliz de la versión 11 | ✅ **comprobado el 2026-08-15 con RDS arriba**, en el barrido de la versión 12 (que la incluye) |
 | 14 | Rutas inexistentes devuelven 500, deberían dar 404 | ⏸️ |
 | 15 | Rotar `X-Origin-Verify` **y la contraseña de RDS** | 🔵 PARCIAL — el header **rotado el 2026-08-23** (versión 13, alias `live` movido; origen `Backend-API` borrado con su copia del valor viejo). La contraseña de RDS **sigue sin rotar** |
-| — | Adoptar el state de Terraform (hallazgo 8) | ❗ **quedó sin hacer y ya no es preventivo**: el ALB se borró antes, así que hoy es la vía de reconstrucción, no el seguro |
+| — | Adoptar el state de Terraform (hallazgo 8) | ❗ **quedó sin hacer y ya no es preventivo**: el ALB se borró antes, así que hoy es la vía de reconstrucción, no el seguro. ✅ **2026-12-11**: adoptado para el camino de la Lambda con un stack nuevo (`infra/`), no con `terraform/`, que describe ECS (ver `infraestructura-como-codigo.md`) |
 | — | Dar de baja el ALB y sus IPv4 | ✅ **borrado el 2026-08-15**; ~28,3 USD/mes menos. Config en `docs/alb-borrado-configuracion.md` |
 | — | Actualizar `docs/aws-architecture.md` y los runbooks del ALB | ⏸️ **describen recursos que ya no existen** |
 

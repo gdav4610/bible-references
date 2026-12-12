@@ -15,6 +15,7 @@ problema del mismo tipo.
 | [`indices-de-expresion-en-postgres.md`](indices-de-expresion-en-postgres.md) | Indexar `unaccent`, acoplamiento entre consulta e índice, y el orden de despliegue |
 | [`migracion-lambda.md`](migracion-lambda.md) | La migración de ECS a Lambda, narrada |
 | [`rate-limiting-lambda.md`](rate-limiting-lambda.md) | Las cuatro capas de limitación de tasa |
+| [`infraestructura-como-codigo.md`](infraestructura-como-codigo.md) | Terraform con state (plataforma y servicio), frontera con el despliegue, y despliegue desde GitHub Actions |
 
 ## Cómo alimentarla
 

@@ -98,18 +98,20 @@ Detalle completo de ambas cosas en `rate-limiting-lambda.md`.
 
 | Nombre | Estado | Expresión | Efecto |
 |---|---|---|---|
-| `bible-rds-start` | ✅ ENABLED | `cron(40 7 * * ? *)` | arranca RDS a las **07:40** |
-| `bible-rds-stop` | ✅ ENABLED | `cron(10 23 * * ? *)` | para RDS a las **23:10** |
-| `bible-keep-warm` | ✅ ENABLED | `cron(0/5 9-21 * * ? *)` | invoca `bible-references:live` cada 5 min, **09:00–21:55** |
+| `bible-rds-start` | ✅ ENABLED | `cron(0 10 * * ? *)` | arranca RDS a las **10:00** |
+| `bible-5xx-maintenance-enable` | ✅ ENABLED | `cron(15 10 * * ? *)` | reactiva la alarma de 5xx a las **10:15** |
+| `bible-keep-warm` | ✅ ENABLED | `cron(0/5 10-21 * * ? *)` | invoca `bible-references:live` cada 5 min, **10:00–21:55** |
+| `bible-5xx-maintenance-disable` | ✅ ENABLED | `cron(55 21 * * ? *)` | silencia la alarma de 5xx a las **21:55** |
+| `bible-rds-stop` | ✅ ENABLED | `cron(0 22 * * ? *)` | para RDS a las **22:00** |
 | `bible-ecs-start` | ⛔ DISABLED | — | — |
 | `bible-ecs-stop` | ⛔ DISABLED | — | — |
 
-> **La API no funciona de 23:10 a 07:40.** Es una decisión de coste deliberada, no una avería.
+> **La API no funciona de 22:00 a 10:00.** Es una decisión de coste deliberada, no una avería.
+> Ventana movida el **2026-12-11**; antes era de 07:40 a 23:10 (15 h 30 min), ahora 12 h.
 >
-> **Y hay dos huecos en los que RDS está arriba pero no hay entorno caliente**: de 07:40 a 09:00
-> y de 21:55 a 23:10 —unas 2 h 35 min al día—. Las peticiones en esas franjas pagan arranque en
-> frío (~3 s). Ampliar la ventana de `bible-keep-warm` los cerraría y el coste cabe en el
-> *free tier*; está pendiente.
+> **El calentamiento cubre ahora toda la ventana.** Antes quedaban dos huecos con RDS arriba y
+> sin entorno caliente (07:40–09:00 y 21:55–23:10, unas 2 h 35 min al día); con la ventana nueva
+> solo quedan los minutos en que RDS está arrancando tras las 10:00 y los 5 min de 21:55 a 22:00.
 
 ### Red
 
@@ -194,7 +196,7 @@ como defensa en profundidad, no es lo que habilita el tráfico real.
 | Alarma `bible-references-api-count-alto` | `mx-central-1` — `Count` del stage > 150 en 5 min |
 | Topic SNS `bible-references-alarms` | `mx-central-1` → `gdav4610@gmail.com` · ⚠️ **suscripción sin confirmar** |
 | Alarma `Alarma` (facturación) | `us-east-1` — `EstimatedCharges` > 12 USD → topic `ALARM` |
-| Logs de la Lambda | `/aws/lambda/bible-references` — **sin retención configurada: se guardan para siempre** |
+| Logs de la Lambda | `/aws/lambda/bible-references` — retención **14 días** desde el 2026-12-11 (antes, ninguna) |
 | Logs de ECS | `/ecs/bible-references` — 14 días |
 | Logs de acceso de CloudFront | ❌ bloqueados por el plan gratuito, por las dos vías |
 
@@ -205,6 +207,11 @@ que da atribución hoy son los logs de la aplicación, y solo para lo que llega 
 ## Despliegue
 
 **Frontend:** pipeline propio a `biblia-frontend-prod` + invalidación de CloudFront.
+
+> **Actualización 2026-12-11.** `aws-dep.yml` se sustituyó por `.github/workflows/deploy-lambda.yml`
+> (OIDC, sin claves IAM), que publica la Lambda y mueve `live` en cada push a `main`. Publicó la
+> **27** desde el commit `4d6e2c1` ese mismo día. Detalle en `wiki/infraestructura-como-codigo.md`.
+> Lo que sigue describe cómo se publicaba hasta la 26, y ya no es cierto:
 
 **Backend:** aquí hay una discrepancia que conviene tener presente.
 
@@ -223,24 +230,25 @@ Es decir:
 > renderizar, de modo que **sobrescribe el archivo versionado** con lo registrado en AWS. Editar
 > ese archivo en el repositorio no tiene efecto; los cambios de CPU, memoria o health check hay
 > que registrarlos como revisión nueva.
+>
+> **Borrados el 2026-12-11** `Dockerfile`, `.dockerignore` y `task-definition.json`: con la Lambda
+> desplegada como JAR ya no los usaba nada. La task definition registrada sigue en AWS
+> (`bible-references-task`), igual que el servicio ECS con `desiredCount 0`.
 
 ## Hallazgos abiertos
 
 | # | Hallazgo | Estado |
 |---|---|---|
-| — | **El código que sirve producción no está commiteado** | 🔴 el mayor riesgo abierto: un accidente en la carpeta local y no hay forma de reconstruir el artefacto desplegado |
-| 8 | State de Terraform sin adoptar | 🔴 dejó de ser preventivo: con el ALB borrado, **hoy es la vía de reconstrucción, no el seguro**. Nada de API Gateway, WAF regional, throttling ni concurrencia está en el módulo |
+| 8 | State de Terraform sin adoptar | 🟡 **resuelto el 2026-12-11 para el camino de la Lambda** (función, API Gateway, WAF regional, throttling, concurrencia, alarmas): `infra/`, state en S3. Siguen fuera RDS, red, CloudFront y schedules |
 | 15 | Rotar la contraseña de RDS | 🔵 el `X-Origin-Verify` se rotó el 2026-08-23; **la contraseña sigue sin rotar** |
 | 9 | Llave de acceso de `gdgr` | 🟡 activa, sin usar desde 2025-07-18 |
-| — | Retención de los logs de la Lambda | 🟡 **sin configurar**: crecen sin límite |
-| — | El pipeline despliega a infraestructura muerta | 🟡 ver *Despliegue* |
 | — | Recursos huérfanos: `bible-tg`, `bible-alb-sg`, ECR `biblia-frontend` | 🟡 ruido en el inventario |
 | 5 | Task role y execution role son el mismo | 🟡 relevante solo si vuelve ECS |
-| 6 | Llaves estáticas en GitHub Actions en vez de OIDC | 🟡 |
+| 6 | Llaves estáticas en GitHub Actions en vez de OIDC | 🟡 **backend resuelto el 2026-12-11**: despliegue por OIDC (rol `bible-references-github-deploy`), secretos quitados del repositorio y la clave del usuario `github-actions-biblia` (último uso 2026-11-25, ECS) **desactivada**, no borrada; el usuario conserva `AmazonECS_FullAccess` y `AmazonEC2ContainerRegistryFullAccess`. **Queda el frontend**: `github-actions-biblia-frontend` sigue con clave activa (último uso 2026-11-27, CloudFront) |
 | 11 | El cluster de ECS lo gestiona CloudFormation | 🟡 a resolver junto con el hallazgo 8 |
 | 14 | Rutas inexistentes devuelven 500 en vez de 404 | ✅ resuelto para `/api/*`: API Gateway las rechaza con 403 antes de llegar a la aplicación |
 | — | Barridos de escáner por el CDN | ✅ dejaron de costar invocaciones al eliminar el comodín; ver `rate-limiting-lambda.md` |
-| — | Ventana de `bible-keep-warm` más corta que la de RDS | 🟡 2 h 35 min al día con arranque en frío |
+| — | Ventana de `bible-keep-warm` más corta que la de RDS | ✅ Resuelto el 2026-12-11 al mover la ventana a 10:00–22:00: el calentamiento la cubre entera |
 
 ### Resueltos desde la revisión anterior
 
@@ -252,7 +260,9 @@ Es decir:
 | 3 | Sin resiliencia en la capa de datos | **deletion protection activa y backups a 7 días**, verificado |
 | 4 | Hazelcast por multicast | sustituido por Caffeine |
 | 7 / 10 | Bucket `testbucketfordataassessments` y acceso de una cuenta ajena | el bucket ya no aparece en la cuenta |
-| 12 | ECR sin caducidad y logs sin retención | resuelto para ECR y `/ecs/*`; **no para el log group de la Lambda** |
+| 12 | ECR sin caducidad y logs sin retención | resuelto para ECR y `/ecs/*`; el log group de la Lambda, el 2026-12-11 (14 días) |
+| — | El código que sirve producción no estaba commiteado | la 27 (2026-12-11) se construyó en GitHub Actions desde el commit `4d6e2c1` |
+| — | El pipeline desplegaba a infraestructura muerta (ECS) | `aws-dep.yml` sustituido por `deploy-lambda.yml`, que publicó la 27 |
 | — | Ningún límite de tasa en ninguna capa | cuatro capas hoy; ver `rate-limiting-lambda.md` |
 | — | Ninguna alarma sobre el tráfico | `bible-references-api-count-alto`, pendiente de confirmar la suscripción |
 
@@ -292,3 +302,9 @@ aws wafv2 get-web-acl-for-resource --resource-arn <arn del stage> --region mx-ce
 > **Nada de la infraestructura descrita aquí está bajo Terraform con state adoptado.** Mientras
 > siga así, este documento y los que enlaza son la única constancia de lo que existe y de cómo
 > deshacerlo.
+>
+> **Corrección 2026-12-11.** Desde esa fecha, la función, API Gateway, el WAF regional, las alarmas
+> y lo común de la cuenta están en Terraform con state en S3 (`wiki/infraestructura-como-codigo.md`):
+> para ellos, `terraform plan` es la verificación y el código, la constancia. Este documento sigue
+> siendo la única constancia de RDS, la red, CloudFront y los schedules. El directorio
+> `terraform/` describe ECS y el ALB, y está obsoleto.

@@ -92,6 +92,7 @@ Una vez que el plan esté en el estado descrito arriba y se haya hecho `apply`,
 `.github/workflows/aws-dep.yml` ejecuta:
 
 ```bash
+# Nota 2026-12-11: task-definition.json y el Dockerfile se borraron del repositorio (Lambda, sin imagen).
 aws ecs describe-task-definition --task-definition bible-references-task \
   --query taskDefinition > task-definition.json
 ```
