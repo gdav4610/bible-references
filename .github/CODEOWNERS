@@ -1,0 +1,6 @@
+# Con «Require review from Code Owners» en la protección de main, estos cambios necesitan la
+# aprobación de su dueño: tocan infraestructura, permisos o el propio pipeline (un workflow
+# modificado en un PR corre con los roles de CI).
+/infra/   @gdav4610
+/.github/ @gdav4610
+/docs/sql/ @gdav4610

@@ -64,8 +64,8 @@ module "api" {
     SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE      = "1"
     APP_FRONTEND_ORIGIN                        = "https://escrituraclave.com,https://www.escrituraclave.com"
   }
-  # SPRING_DATASOURCE_PASSWORD y ORIGIN_VERIFY_SECRET, en secretos.auto.tfvars (no versionado).
-  secret_environment = var.secret_environment
+  # SPRING_DATASOURCE_PASSWORD y ORIGIN_VERIFY_SECRET: SecureString en SSM (ver locals).
+  secret_environment = local.secret_environment
 
   # Solo se usa si hubiera que crear la función desde cero; el código lo publica el despliegue.
   initial_package = {
@@ -132,9 +132,22 @@ module "api" {
   }
 }
 
-variable "secret_environment" {
-  type      = map(string)
-  sensitive = true
+# Los secretos viven en SSM Parameter Store, creados a mano (nunca en el código ni en GitHub):
+#   aws ssm put-parameter --type SecureString --name /bible-references/lambda/<VARIABLE> --value ...
+# Así plan y apply funcionan igual en local y en GitHub Actions. Rotar = cambiar el parámetro y
+# hacer apply. Siguen acabando en el state (variables de entorno de la Lambda): ver
+# docs/wiki/github-actions-y-terraform.md.
+locals {
+  secret_names = ["SPRING_DATASOURCE_PASSWORD", "ORIGIN_VERIFY_SECRET"]
+  secret_environment = {
+    for k in local.secret_names : k => data.aws_ssm_parameter.secret[k].value
+  }
+}
+
+data "aws_ssm_parameter" "secret" {
+  for_each        = toset(local.secret_names)
+  name            = "/bible-references/lambda/${each.key}"
+  with_decryption = true
 }
 
 output "invoke_url" {

@@ -1,0 +1,109 @@
+# Terraform de infra/ desde GitHub Actions. Flujo y motivos: docs/wiki/github-actions-y-terraform.md
+#
+#   pull request → plan con el rol de solo lectura, publicado como comentario del PR (check requerido)
+#   push a main  → plan otra vez; si hay cambios, el job apply espera la aprobación del environment
+#                  `infra` y aplica. Sin cambios no pide aprobación.
+#
+# Roles (capa de plataforma, aws-platform/terraform_ci.tf, salida terraform_ci_roles):
+#   vars.AWS_TF_PLAN_ROLE_ARN   variable del repositorio
+#   vars.AWS_TF_APPLY_ROLE_ARN  variable del environment `infra` (revisor obligatorio, solo main)
+#   vars.AWS_REGION             variable del repositorio
+# Los secretos no pasan por GitHub: infra/ los lee de SSM Parameter Store.
+name: Terraform
+# Sin filtro de rutas: el plan es un check requerido (con filtro, un PR sin cambios en infra/ se
+# quedaría esperándolo) y en cada merge a main hace de detección de deriva.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  # Un PR cancela su plan anterior; en main los applies van en fila y nunca se cancelan.
+  group: terraform-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+  TF_VERSION: "1.15.8"
+defaults:
+  run:
+    working-directory: infra
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    outputs:
+      changes: ${{ steps.plan.outputs.changes }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_TF_PLAN_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - run: terraform fmt -check -recursive
+      - run: terraform init -lockfile=readonly
+      - run: terraform validate -no-color
+      - id: plan
+        run: |
+          set +e
+          terraform plan -no-color -detailed-exitcode > plan.txt 2>&1
+          code=$?
+          set -e
+          cat plan.txt
+          [ "$code" -eq 1 ] && exit 1
+          echo "changes=$([ "$code" -eq 2 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          {
+            echo "## terraform plan"
+            echo '```'
+            grep -E '^(Plan:|No changes)|# .* (will|must) be' plan.txt || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const marker = '<!-- terraform-plan -->';
+            let plan = fs.readFileSync('infra/plan.txt', 'utf8');
+            if (plan.length > 60000) plan = '…(recortado, ver el log del job)\n' + plan.slice(-60000);
+            const body = `${marker}\n### terraform plan (\`infra/\`)\n\`\`\`\n${plan}\n\`\`\`\n` +
+              `Se aplica al hacer merge, tras aprobar el environment \`infra\`.`;
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
+            const old = comments.find(c => c.body.startsWith(marker));
+            if (old) await github.rest.issues.updateComment({ owner, repo, comment_id: old.id, body });
+            else await github.rest.issues.createComment({ owner, repo, issue_number, body });
+
+  apply:
+    needs: plan
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.plan.outputs.changes == 'true'
+    runs-on: ubuntu-latest
+    environment: infra
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_TF_APPLY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - run: terraform init -lockfile=readonly
+      # Se vuelve a planificar en el mismo job: el fichero del plan lleva los secretos en claro y no
+      # se sube como artefacto (en un repo público, los artefactos los descarga cualquiera).
+      - run: terraform plan -no-color -out=tfplan
+      - run: terraform apply -no-color tfplan

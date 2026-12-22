@@ -13,6 +13,14 @@ name: Deploy Lambda
 on:
   push:
     branches: [main]
+    # Un merge que solo cambia infraestructura, documentación o pipelines no publica otra versión.
+    paths-ignore:
+      - "infra/**"
+      - "docs/**"
+      - "**/*.md"
+      - ".github/workflows/terraform.yml"
+      - ".github/workflows/ci.yml"
+      - ".github/CODEOWNERS"
   workflow_dispatch:
 permissions:
   contents: read
