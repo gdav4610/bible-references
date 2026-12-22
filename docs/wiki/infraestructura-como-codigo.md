@@ -21,6 +21,11 @@ del toolkit. Las mejoras genéricas se hacen allí y se vuelven a copiar; no se 
 tuvo state. Se conserva como referencia de la configuración de ECS, RDS, CloudFront y los
 security groups, que todavía no están en ningún stack.
 
+> **Corrección 2026-12-22.** `terraform/` se borró: no se ejecutaba y RDS, la red y CloudFront ya
+> constan en `aws-architecture.md`. Para un servicio nuevo, los módulos por destino (Lambda o ECS
+> con ALB) los genera la skill `new-microservice`. El código antiguo sigue en el historial de git:
+> `git show f1d95e9:terraform/rds.tf`.
+
 ## Cómo se adoptó
 
 Con bloques `import` (`infra/imports.tf`, `aws-platform/imports.tf`) y `terraform plan` hasta que
@@ -113,7 +118,7 @@ no por CLI.
 | Recurso | Dónde está descrito |
 |---|---|
 | Rol de la Lambda, VPC, subredes y security groups | `aws-architecture.md`; IDs fijos en `infra/main.tf` |
-| RDS `database-2` | `aws-architecture.md`; `terraform/rds.tf` como referencia |
+| RDS `database-2` | `aws-architecture.md`; `terraform/rds.tf` (borrado, en git `f1d95e9`) |
 | CloudFront, su WAF y la función del SPA | `aws-architecture.md`, `rate-limiting-lambda.md` |
 | Schedules (RDS, keep-warm, mantenimiento) | `aws-architecture.md` |
 | Suscripción de correo del topic | A mano: se confirma desde el email |

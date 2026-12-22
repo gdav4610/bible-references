@@ -34,7 +34,7 @@ consultarlo por secciones vía la skill `nfr-document`).
   `Missing Authentication Token` aunque el código sea correcto. Se declara en `routes` de
   `infra/main.tf` y se aplica con `terraform apply` **antes** de desplegar el código.
 - **Infraestructura en Terraform** (`infra/`, state en S3): función, API Gateway, WAF regional y
-  alarmas se cambian ahí, no por CLI. `terraform/` está obsoleto (ECS). Detalle en
+  alarmas se cambian ahí, no por CLI. El antiguo `terraform/` (ECS) se borró el 2026-12-22. Detalle en
   `docs/wiki/infraestructura-como-codigo.md`.
 - **Despliegue**: `.github/workflows/deploy-lambda.yml` publica y mueve `live` en cada push a `main`
   (desde la 27, 2026-12-11). Después, actualizar el documento de NFR con la skill `lambda-release-docs`.

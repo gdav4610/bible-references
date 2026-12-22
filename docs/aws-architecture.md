@@ -307,4 +307,4 @@ aws wafv2 get-web-acl-for-resource --resource-arn <arn del stage> --region mx-ce
 > y lo común de la cuenta están en Terraform con state en S3 (`wiki/infraestructura-como-codigo.md`):
 > para ellos, `terraform plan` es la verificación y el código, la constancia. Este documento sigue
 > siendo la única constancia de RDS, la red, CloudFront y los schedules. El directorio
-> `terraform/` describe ECS y el ALB, y está obsoleto.
+> `terraform/` describía ECS y el ALB; se borró el 2026-12-22 (sigue en git, commit `f1d95e9`).
