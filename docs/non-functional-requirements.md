@@ -433,8 +433,8 @@ Shield Standard activo y gratuito con CloudFront (L3/L4). Shield Advanced **no**
 
 | Secreto | Dónde | Última rotación | |
 |---|---|---|---|
-| `X-Origin-Verify` | Configuración de CloudFront y variable de entorno de la función; **desde el 2026-12-11, también en `infra/secretos.auto.tfvars` (ignorado por git) y en el state de Terraform en S3** | 2026-08-23 | ✔ |
-| Contraseña de RDS | Variable de entorno de la función; **desde el 2026-12-11, también en `infra/secretos.auto.tfvars` y en el state en S3** | **Nunca rotada** — pendiente desde que el puerto 5432 estuvo abierto a internet | ✔ |
+| `X-Origin-Verify` | Configuración de CloudFront y variable de entorno de la función; **desde el 2026-12-11, también en el state de Terraform en S3; desde el 2026-12-22, en SSM `/bible-references/lambda/ORIGIN_VERIFY_SECRET` en lugar de `infra/secretos.auto.tfvars`** | 2026-08-23 | ✔ |
+| Contraseña de RDS | Variable de entorno de la función; **desde el 2026-12-11, también en el state en S3; desde el 2026-12-22, en SSM `/bible-references/lambda/SPRING_DATASOURCE_PASSWORD` en lugar de `infra/secretos.auto.tfvars`** (rotarla: cambiar el parámetro y aplicar `infra/`) | **Nunca rotada** — pendiente desde que el puerto 5432 estuvo abierto a internet | ✔ |
 
 ### 9.6 Cumplimiento
 
@@ -608,3 +608,4 @@ Sin requisitos aplicables: no se tratan datos personales ni regulados. ✔
 | 2026-12-11 | Semáforo nuevo antes de §1; §2 ventana excluida; NFR-07 y NFR-08 pasan a incumplir | Revisión del comportamiento real frente a lo normal y a los límites. NFR-07 estaba mal desde agosto. La fila de memoria se corrigió a swap tras investigar el episodio del 2026-11-22. Solo se tocaron esas filas |
 | 2026-12-11 | NFR-07, §11 y semáforo: umbral de coste de 12 a 25 USD; alarma `Alarma` y presupuesto `one dollar` cambiados en AWS | El gasto real es ~20,5 USD/mes desde septiembre (RDS ~13, WAF regional ~6,8). Decisión del usuario. Solo se tocaron esas filas |
 | 2026-12-11 | §3.3, §5.1, §6 y §13: ventana de servicio de 07:40–23:10 a **10:00–22:00**; presupuesto de error recalculado | Recorte de coste de RDS (~2,4 USD/mes). Solo se tocaron esas filas |
+| 2026-12-22 | §9.5: los dos secretos pasan de `infra/secretos.auto.tfvars` a SSM Parameter Store | Para que GitHub Actions haga plan y apply de `infra/` (`docs/wiki/github-actions-y-terraform.md`). Solo se tocaron esas filas |

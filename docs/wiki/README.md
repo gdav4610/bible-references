@@ -16,6 +16,7 @@ problema del mismo tipo.
 | [`migracion-lambda.md`](migracion-lambda.md) | La migración de ECS a Lambda, narrada |
 | [`rate-limiting-lambda.md`](rate-limiting-lambda.md) | Las cuatro capas de limitación de tasa |
 | [`infraestructura-como-codigo.md`](infraestructura-como-codigo.md) | Terraform con state (plataforma y servicio), frontera con el despliegue, y despliegue desde GitHub Actions |
+| [`github-actions-y-terraform.md`](github-actions-y-terraform.md) | Ramas y PR, plan en cada PR, apply aprobado desde Actions, roles de CI en la plataforma y secretos en SSM |
 
 ## Cómo alimentarla
 

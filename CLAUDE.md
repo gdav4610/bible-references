@@ -32,9 +32,12 @@ consultarlo por secciones vía la skill `nfr-document`).
 
 - **Todo endpoint nuevo exige declarar su ruta en API Gateway**; si no, producción responde
   `Missing Authentication Token` aunque el código sea correcto. Se declara en `routes` de
-  `infra/main.tf` y se aplica con `terraform apply` **antes** de desplegar el código.
+  `infra/main.tf`, en un PR propio que se aplica (merge + aprobación del environment `infra`)
+  **antes** del PR del código.
 - **Infraestructura en Terraform** (`infra/`, state en S3): función, API Gateway, WAF regional y
-  alarmas se cambian ahí, no por CLI. El antiguo `terraform/` (ECS) se borró el 2026-12-22. Detalle en
+  alarmas se cambian ahí, no por CLI. Todo cambio entra por rama + PR a `main` (sin rama de
+  integración): `terraform.yml` hace el plan en el PR y el apply tras aprobar; secretos en SSM
+  (`/bible-references/lambda/*`). El antiguo `terraform/` (ECS) se borró el 2026-12-22. Detalle en
   `docs/wiki/infraestructura-como-codigo.md`.
 - **Despliegue**: `.github/workflows/deploy-lambda.yml` publica y mueve `live` en cada push a `main`
   (desde la 27, 2026-12-11). Después, actualizar el documento de NFR con la skill `lambda-release-docs`.

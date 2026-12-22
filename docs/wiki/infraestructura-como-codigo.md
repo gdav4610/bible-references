@@ -62,6 +62,11 @@ arrancar, porque la Lambda está en una VPC sin NAT y exigiría un VPC endpoint 
 además de cambiar el código. Reabrir si aparece un segundo servicio con secretos o se rota la
 contraseña de RDS.
 
+> **Corrección 2026-12-22.** Ya no salen de `secretos.auto.tfvars`: están en SSM Parameter Store
+> (`/bible-references/lambda/*`) y `infra/main.tf` los lee con `data "aws_ssm_parameter"`, para que
+> GitHub Actions pueda planificar y aplicar. Siguen en el state. Ver
+> [`github-actions-y-terraform.md`](github-actions-y-terraform.md).
+
 **Retención de logs.** 14 días para la función, como los de acceso del stage. Los logs de más
 de 14 días se borraron al aplicar.
 
@@ -112,6 +117,10 @@ aws s3 ls s3://gdav-tfstate-274869222183 --recursive    # platform/ y bible-refe
 Un cambio hecho a mano en la consola aparece como diferencia en el siguiente `plan`. **Desde el
 2026-12-11, los cambios en lo que gestionan estos stacks se hacen en el código y con `apply`**,
 no por CLI.
+
+> **Corrección 2026-12-22.** El `apply` de `infra/` ya no se hace desde local: va por PR y lo
+> aplica `terraform.yml` tras aprobar el environment `infra`
+> ([`github-actions-y-terraform.md`](github-actions-y-terraform.md)). `aws-platform/` sigue a mano.
 
 ## Fuera de Terraform todavía
 
